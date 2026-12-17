@@ -77,7 +77,7 @@
 		"playwright": "^1.65.2",
 		"railway": "^3.16.0",
 		"typescript": "^7.0.2",
-		"vite": "^8.4.2",
+		"vite": "^8.4.3",
 		"vitest": "^5.1.2"
 	},
 	"overrides": {
