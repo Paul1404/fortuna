@@ -17,11 +17,28 @@ export type ConversionResult = {
 	missing: boolean;
 };
 
+export type EcbDay = { date: IsoDate; rates: Record<string, number> };
+
+function latest<T extends { date: string }>(rows: readonly T[], date: string) {
+	let lo = 0;
+	let hi = rows.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (rows[mid].date <= date) lo = mid + 1;
+		else hi = mid;
+	}
+	return rows[lo - 1] ?? null;
+}
+
 export class FxTable {
 	private readonly byPair = new Map<string, FxRate[]>();
 
-	constructor(rates: readonly FxRate[] = []) {
+	constructor(
+		rates: readonly FxRate[] = [],
+		private readonly publications: readonly EcbDay[] = [],
+	) {
 		for (const r of rates) {
+			if (!Number.isFinite(r.rate) || r.rate <= 0) continue;
 			const key = pairKey(r.base, r.quote);
 			const list = this.byPair.get(key) ?? [];
 			list.push(r);
@@ -32,35 +49,27 @@ export class FxTable {
 		}
 	}
 
-	/**
-	 * Rate to convert 1 unit of `from` into `to` at `date`, or null.
-	 *
-	 * A pair may be stored either way round. The newer of the two readings at
-	 * or before the date wins: preferring the direct pair kept an old CHF → EUR
-	 * rate in force after a newer EUR → CHF one was entered, while the data
-	 * quality card, which looks at both directions, called the rate current.
-	 */
 	rate(from: string, to: string, date: IsoDate): number | null {
-		const f = from.toUpperCase();
-		const t = to.toUpperCase();
-		if (f === t) return 1;
-		const direct = this.latest(f, t, date);
-		const inverse = this.latest(t, f, date);
-		const inverted =
-			inverse && inverse.rate !== 0
-				? { ...inverse, rate: 1 / inverse.rate }
-				: null;
-		if (direct && inverted) {
-			if (direct.before !== inverted.before)
-				return direct.before ? direct.rate : inverted.rate;
-			// Both at or before the date: the newer. Both after it: the one
-			// closest to it.
-			const invertedCloser = direct.before
-				? inverted.date > direct.date
-				: inverted.date < direct.date;
-			return invertedCloser ? inverted.rate : direct.rate;
-		}
-		return direct?.rate ?? inverted?.rate ?? null;
+		return this.observation(from, to, date)?.rate ?? null;
+	}
+
+	// Publications are ascending. Both legs must exist on the selected day.
+	// A suspended currency must not carry forward from an older publication.
+	observation(from: string, to: string, date: IsoDate) {
+		const f = from.toUpperCase(),
+			t = to.toUpperCase();
+		if (f === t) return { date, rate: 1 };
+		const direct = latest(this.byPair.get(pairKey(f, t)) ?? [], date);
+		const inverse = latest(this.byPair.get(pairKey(t, f)) ?? [], date);
+		const saved =
+			inverse && (!direct || inverse.date > direct.date)
+				? { date: inverse.date, rate: 1 / inverse.rate }
+				: direct;
+		const day = latest(this.publications, date);
+		if (!day || (saved && saved.date >= day.date)) return saved;
+		const a = f === "EUR" ? 1 : day.rates[f];
+		const b = t === "EUR" ? 1 : day.rates[t];
+		return a && b ? { date: day.date, rate: b / a } : saved;
 	}
 
 	convert(
@@ -72,26 +81,6 @@ export class FxTable {
 		const r = this.rate(from, to, date);
 		if (r === null) return { amountMinor: 0, missing: true };
 		return { amountMinor: Math.round(amountMinor * r), missing: false };
-	}
-
-	/**
-	 * The latest rate at or before `date`; before history starts, the
-	 * earliest one, marked `before: false`.
-	 */
-	private latest(
-		base: string,
-		quote: string,
-		date: IsoDate,
-	): { date: IsoDate; rate: number; before: boolean } | null {
-		const list = this.byPair.get(pairKey(base, quote));
-		if (!list || list.length === 0) return null;
-		let found: FxRate | null = null;
-		for (const r of list) {
-			if (r.date <= date) found = r;
-			else break;
-		}
-		if (found) return { date: found.date, rate: found.rate, before: true };
-		return { date: list[0].date, rate: list[0].rate, before: false };
 	}
 }
 

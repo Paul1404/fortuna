@@ -23,7 +23,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { todayIso } from "@/domain/dates";
+
 import { useFormat } from "@/lib/format";
 import {
 	amount,
@@ -76,15 +76,6 @@ function SettingsPage() {
 			onSuccess: async () => {
 				await invalidate();
 				toast.success("Einstellungen gespeichert");
-			},
-			onError: reportError,
-		}),
-	);
-	const upsertFx = useMutation(
-		orpc.settings.upsertFxRate.mutationOptions({
-			onSuccess: async () => {
-				await invalidate();
-				toast.success("Wechselkurs gespeichert");
 			},
 			onError: reportError,
 		}),
@@ -210,95 +201,21 @@ function SettingsPage() {
 					</CardBody>
 				</Card>
 				<Card>
-					<CardHeader
-						title="Wechselkurse"
-						subtitle={`1 ${settings.baseCurrency} = Kurs in der Zielwährung; verwendet wird der neueste Kurs am oder vor dem jeweiligen Datum.`}
-					/>
-					<CardBody className="space-y-3">
-						<form
-							onSubmit={(e) => {
-								e.preventDefault();
-								const form = new FormData(e.currentTarget);
-								const rate = num(form, "rate");
-								if (rate === null) return toast.error("Wechselkurs eingeben");
-								upsertFx.mutate({
-									date: str(form, "date"),
-									base: str(form, "base"),
-									quote: str(form, "quote"),
-									rate,
-								});
-								e.currentTarget.reset();
-							}}
-							className="grid gap-2 sm:grid-cols-2"
-						>
-							<Field label="Datum" htmlFor="fx-date">
-								<Input
-									id="fx-date"
-									name="date"
-									type="date"
-									defaultValue={todayIso()}
-									required
-								/>
-							</Field>
-							<Field label="Basis" htmlFor="fx-base">
-								<NativeSelect
-									id="fx-base"
-									name="base"
-									defaultValue={settings.baseCurrency}
-								>
-									{CURRENCIES.map((c) => (
-										<option key={c}>{c}</option>
-									))}
-								</NativeSelect>
-							</Field>
-							<Field label="Zielwährung" htmlFor="fx-quote">
-								<NativeSelect id="fx-quote" name="quote" defaultValue="USD">
-									{CURRENCIES.map((c) => (
-										<option key={c}>{c}</option>
-									))}
-								</NativeSelect>
-							</Field>
-							<Field label="Kurs" htmlFor="fx-rate">
-								<Input
-									id="fx-rate"
-									name="rate"
-									type="number"
-									step="any"
-									min={0}
-									required
-								/>
-							</Field>
-							<div className="flex items-end">
-								<Button
-									type="submit"
-									variant="outline"
-									disabled={upsertFx.isPending}
-								>
-									Hinzufügen
-								</Button>
-							</div>
-						</form>
-						{fx.length ? (
-							<ul className="max-h-40 divide-y divide-border overflow-y-auto text-xs">
-								{fx.slice(0, 50).map((r) => (
-									<li
-										key={`${r.base}${r.quote}${r.date}`}
-										className="flex justify-between py-1"
-									>
-										<span className="font-mono text-text-muted">
-											{f.date(r.date)}
-										</span>
-										<span>
-											{r.base}/{r.quote}
-										</span>
-										<span className="amount">{f.number(r.rate, 6)}</span>
-									</li>
-								))}
-							</ul>
-						) : (
-							<p className="text-xs text-text-muted">
-								Keine Wechselkurse gespeichert. Nur für Positionen außerhalb von{" "}
-								{settings.baseCurrency}.
+					<CardHeader title="Wechselkurse" />
+					<CardBody className="space-y-2 text-sm">
+						<p>
+							Fortuna ruft die Referenzkurse der Europäischen Zentralbank
+							automatisch ab.
+						</p>
+						{fx.date && <p>Letzter Kursstand: {f.date(fx.date)}</p>}
+						<p className="text-text-muted">
+							Für jeden Stichtag gilt der zuletzt bis dahin veröffentlichte
+							Kurs. Beträge ohne passenden Kurs bleiben aus der Summe heraus.
+						</p>
+						{fx.failed && (
+							<p role="status">
+								Die Aktualisierung ist fehlgeschlagen. Fortuna versucht es
+								automatisch erneut.
 							</p>
 						)}
 					</CardBody>

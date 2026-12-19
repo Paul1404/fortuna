@@ -25,7 +25,6 @@ import {
 	FinancialObservationUpdate,
 	FinancialProfileUpdate,
 	ForecastInput,
-	FxRateInput,
 	IdInput,
 	id,
 	isoDate,
@@ -159,10 +158,7 @@ export const router = {
 			.handler(({ context, input }) =>
 				settingsSvc.updateSettings(context.user.id, input),
 			),
-		fxRates: authed.handler(() => settingsSvc.listFxRates()),
-		upsertFxRate: mutation
-			.input(FxRateInput)
-			.handler(({ input }) => settingsSvc.upsertFxRate(input)),
+		fxRates: authed.handler(() => settingsSvc.fxStatus()),
 	},
 
 	providerCredentials: {

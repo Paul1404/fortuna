@@ -93,8 +93,8 @@ describe("fx", () => {
 		});
 	});
 
-	it("falls back to the earliest rate before history starts", () => {
-		expect(fx.rate("EUR", "USD", "2025-01-01")).toBe(1.1);
+	it("never borrows a future rate", () => {
+		expect(fx.rate("EUR", "USD", "2025-01-01")).toBeNull();
 	});
 
 	it("never sums unconverted currencies silently", () => {

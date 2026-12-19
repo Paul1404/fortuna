@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.66.0 - 2026-12-19
+
+- Fortuna ruft Wechselkurse automatisch von der Europäischen Zentralbank ab. In den Einstellungen sehen Sie den letzten Kursstand.
+- Für frühere Beträge gilt der letzte bis zum Stichtag veröffentlichte Kurs. Das funktioniert auch zwischen zwei Fremdwährungen. Bereits gespeicherte Kurse bleiben erhalten.
+
 ## 0.65.9 - 2026-12-19
 
 - Auf schmalen Bildschirmen bleiben Datumsfelder im Formular. Bankverbindungen zeigen Institut, Status und Aktionen untereinander. Vorgefüllte Geldbeträge verwenden ein Dezimalkomma.
