@@ -60,7 +60,7 @@ import * as categoriesSvc from "./categories";
 import * as contractsSvc from "./contracts";
 import {
 	type CopilotTurnAttachmentInput,
-	removeCopilotAttachments,
+	discardCopilotAttachments,
 	resolveCopilotAttachments,
 } from "./copilot-attachments";
 import * as copilotMemorySvc from "./copilot-memory";
@@ -2322,7 +2322,7 @@ async function streamCopilotWithLock(
 			userId,
 			latencyMs: elapsedMs(),
 		});
-		await removeCopilotAttachments(input.attachmentIds);
+		await discardCopilotAttachments(input.attachmentIds);
 		void client
 			.request("account/read", { refreshToken: true })
 			.then(accountFrom)

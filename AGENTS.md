@@ -623,7 +623,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - Copilot attachments use the bounded same-origin multipart route. Store shared
   content and owner-scoped metadata encrypted in private object storage; local
   staging is temporary. Never log names or contents. Delete successful uploads
-  or expire them after 30 minutes; the Fleet cleanup job runs
+  or expire them after 30 minutes. Reading a local PDF must preserve the upload
+  until the contract write succeeds. Use `discardCopilotAttachments` after a
+  committed turn or document and for failed batches. Keep the scheduled sweep
+  strict so storage failures remain visible. The Fleet cleanup job runs
   `scripts/cleanup-copilot-attachments.ts` for expired shared objects. Images
   use App Server `localImage`; text is length-limited; PDFs use Poppler text
   extraction with at most four rendered scan pages.

@@ -12,6 +12,7 @@ import {
 import { basename, extname, join } from "node:path";
 import { promisify } from "node:util";
 import { decryptBytes, encryptBytes } from "@/server/crypto";
+import { logger } from "@/server/logger";
 import {
 	deletePrivateObject,
 	getPrivateObject,
@@ -190,7 +191,9 @@ async function readContent(metadata: AttachmentMetadata) {
 
 function scheduleLocalCleanup(directory: string) {
 	const timer = setTimeout(() => {
-		void rm(directory, { recursive: true, force: true });
+		void rm(directory, { recursive: true, force: true }).catch(
+			reportCleanupFailure,
+		);
 	}, EXPIRES_MS);
 	timer.unref?.();
 }
@@ -240,71 +243,78 @@ export async function storeCopilotAttachments(
 		await mkdir(UPLOAD_ROOT, { recursive: true, mode: 0o700 });
 	await sweepExpiredUploads(mode);
 	const stored: CopilotAttachmentSummary[] = [];
-	for (const { file, kind } of classified) {
-		const id = randomUUID();
-		const inferredExtension =
-			file.type === "image/png"
-				? ".png"
-				: file.type === "image/jpeg"
-					? ".jpg"
-					: file.type === "image/webp"
-						? ".webp"
-						: file.type === "image/gif"
-							? ".gif"
-							: file.type === "application/pdf"
-								? ".pdf"
-								: "";
-		const extension =
-			extname(file.name)
-				.toLowerCase()
-				.replace(/[^.a-z0-9]/g, "")
-				.slice(0, 10) || inferredExtension;
-		const fileName = `attachment${extension}`;
-		const content = Buffer.from(await file.arrayBuffer());
-		const metadata: AttachmentMetadata = {
-			id,
-			userId,
-			name: safeName(file.name),
-			type: file.type || "application/octet-stream",
-			size: file.size,
-			kind,
-			createdAt: Date.now(),
-			fileName,
-		};
-		if (mode === "object_storage") {
-			try {
-				await putPrivateObject(
-					objectKey(id, "content"),
-					Buffer.from(encryptBytes(content), "utf8"),
-				);
-				await putPrivateObject(
-					objectKey(id, "metadata"),
-					Buffer.from(
-						encryptBytes(Buffer.from(JSON.stringify(metadata))),
-						"utf8",
-					),
-				);
-			} catch {
-				await Promise.all([
-					deletePrivateObject(objectKey(id, "content")).catch(() => undefined),
-					deletePrivateObject(objectKey(id, "metadata")).catch(() => undefined),
-				]);
-				throw new CopilotAttachmentError(
-					"Der Anhang konnte nicht sicher gespeichert werden",
-				);
-			}
-		} else {
-			const directory = directoryFor(id);
-			await mkdir(directory, { recursive: true, mode: 0o700 });
-			await writeFile(join(directory, fileName), content, { mode: 0o600 });
-			await writeFile(join(directory, "meta.json"), JSON.stringify(metadata), {
-				mode: 0o600,
-			});
+	const ids: string[] = [];
+	try {
+		for (const { file, kind } of classified) {
+			const id = randomUUID();
+			ids.push(id);
+			stored.push(await storeFile(userId, file, kind, id, mode));
 		}
-		stored.push(metadata);
-		if (mode === "local") scheduleLocalCleanup(directoryFor(id));
+		return stored;
+	} catch {
+		await discardCopilotAttachments(ids);
+		throw new CopilotAttachmentError(
+			"Der Anhang konnte nicht sicher gespeichert werden",
+		);
 	}
-	return stored;
+}
+
+async function storeFile(
+	userId: string,
+	file: File,
+	kind: AttachmentKind,
+	id: string,
+	mode: AttachmentStorageMode,
+): Promise<AttachmentMetadata> {
+	const inferredExtension =
+		file.type === "image/png"
+			? ".png"
+			: file.type === "image/jpeg"
+				? ".jpg"
+				: file.type === "image/webp"
+					? ".webp"
+					: file.type === "image/gif"
+						? ".gif"
+						: file.type === "application/pdf"
+							? ".pdf"
+							: "";
+	const extension =
+		extname(file.name)
+			.toLowerCase()
+			.replace(/[^.a-z0-9]/g, "")
+			.slice(0, 10) || inferredExtension;
+	const fileName = `attachment${extension}`;
+	const content = Buffer.from(await file.arrayBuffer());
+	const metadata: AttachmentMetadata = {
+		id,
+		userId,
+		name: safeName(file.name),
+		type: file.type || "application/octet-stream",
+		size: file.size,
+		kind,
+		createdAt: Date.now(),
+		fileName,
+	};
+	if (mode === "object_storage") {
+		await putPrivateObject(
+			objectKey(id, "content"),
+			Buffer.from(encryptBytes(content), "utf8"),
+		);
+		await putPrivateObject(
+			objectKey(id, "metadata"),
+			Buffer.from(encryptBytes(Buffer.from(JSON.stringify(metadata))), "utf8"),
+		);
+	} else {
+		const directory = directoryFor(id);
+		await mkdir(directory, { recursive: true, mode: 0o700 });
+		await writeFile(join(directory, fileName), content, { mode: 0o600 });
+		await writeFile(join(directory, "meta.json"), JSON.stringify(metadata), {
+			mode: 0o600,
+		});
+	}
+
+	if (mode === "local") scheduleLocalCleanup(directoryFor(id));
+	return metadata;
 }
 
 /**
@@ -552,7 +562,10 @@ export async function readCopilotAttachment(
 			.replaceAll("\0", "")
 			.slice(0, MAX_CONTEXT_CHARS);
 	} else if (metadata.kind === "pdf") {
-		const path = await stageLocalAttachment(metadata, content);
+		const staged = attachmentStorageMode() === "object_storage";
+		const path = staged
+			? await stageLocalAttachment(metadata, content)
+			: join(directoryFor(id), metadata.fileName);
 		try {
 			const { stdout } = await execFileAsync(
 				"pdftotext",
@@ -563,7 +576,10 @@ export async function readCopilotAttachment(
 		} catch {
 			extractedText = null;
 		} finally {
-			await rm(directoryFor(id), { recursive: true, force: true });
+			if (staged)
+				await rm(directoryFor(id), { recursive: true, force: true }).catch(
+					reportCleanupFailure,
+				);
 		}
 	}
 	return { metadata, content, extractedText };
@@ -581,4 +597,15 @@ export async function removeCopilotAttachments(ids: string[]) {
 				]);
 			}),
 	);
+}
+
+function reportCleanupFailure() {
+	logger.warn("Temporary attachment cleanup deferred", {
+		event: "copilot.attachment.cleanup_deferred",
+	});
+}
+
+// The turn or document is already committed. Let the TTL sweep retry cleanup.
+export async function discardCopilotAttachments(ids: string[]) {
+	await removeCopilotAttachments(ids).catch(reportCleanupFailure);
 }

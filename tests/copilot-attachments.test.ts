@@ -5,6 +5,7 @@ const shared = vi.hoisted(() => ({
 	mode: "local" as "local" | "object_storage",
 	objects: new Map<string, { body: Uint8Array; lastModified: Date | null }>(),
 	failMetadataReads: false,
+	failContentDeletes: false,
 	pauseMetadataWrite: false,
 	metadataWritePaused: false,
 	releaseMetadataWrite: null as (() => void) | null,
@@ -35,6 +36,8 @@ vi.mock("@/server/object-storage", () => ({
 		return object.body;
 	},
 	deletePrivateObject: async (key: string) => {
+		if (shared.failContentDeletes && key.endsWith("/content.aesgcm"))
+			throw new Error("storage unavailable");
 		shared.objects.delete(key);
 	},
 	listPrivateObjects: async (prefix: string) =>
@@ -54,7 +57,9 @@ vi.mock("@/server/crypto", () => ({
 }));
 
 const {
+	readCopilotAttachment,
 	CopilotAttachmentError,
+	discardCopilotAttachments,
 	removeCopilotAttachments,
 	resolveCopilotAttachments,
 	storeCopilotAttachments,
@@ -86,6 +91,7 @@ beforeEach(() => {
 	shared.mode = "local";
 	shared.objects.clear();
 	shared.failMetadataReads = false;
+	shared.failContentDeletes = false;
 	shared.pauseMetadataWrite = false;
 	shared.metadataWritePaused = false;
 	shared.releaseMetadataWrite = null;
@@ -96,6 +102,37 @@ afterEach(() => {
 });
 
 describe("Copilot attachments", () => {
+	it("keeps a local PDF readable for retry until the contract write succeeds", async () => {
+		const [file] = await storeCopilotAttachments("owner-a", [
+			new File(["%PDF-1.4"], "retry.pdf", { type: "application/pdf" }),
+		]);
+		try {
+			await readCopilotAttachment("owner-a", file.id);
+			await expect(
+				readCopilotAttachment("owner-a", file.id),
+			).resolves.toMatchObject({ metadata: { id: file.id } });
+		} finally {
+			await removeCopilotAttachments([file.id]);
+		}
+	});
+
+	it("rolls back only this batch if a later file cannot be read", async () => {
+		shared.mode = "object_storage";
+		const first = new File(["sample"], "first.txt", { type: "text/plain" });
+		const [other] = await storeCopilotAttachments("owner-b", [first]);
+		const broken = new File(["sample"], "second.txt", { type: "text/plain" });
+		vi.spyOn(broken, "arrayBuffer").mockRejectedValue(
+			new Error("read failure"),
+		);
+		await expect(
+			storeCopilotAttachments("owner-a", [first, broken]),
+		).rejects.toThrow();
+		expect(shared.objects.size).toBe(2);
+		await expect(
+			readCopilotAttachment("owner-b", other.id),
+		).resolves.toBeDefined();
+	});
+
 	it("stores and resolves pasted text files only for their owner", async () => {
 		const [stored] = await storeCopilotAttachments("owner-a", [
 			new File(["Betrag;Text\n12,50;Bäcker"], "umsatz.csv", {
@@ -204,6 +241,28 @@ describe("Copilot attachments", () => {
 			resolveCopilotAttachments("owner-a", [first.id, second[0].id]),
 		).resolves.toMatchObject({ promptText: expect.stringContaining("first") });
 		await removeCopilotAttachments([first.id, second[0].id]);
+	});
+
+	it("retries a failed content deletion after the orphan grace period", async () => {
+		shared.mode = "object_storage";
+		const [stored] = await storeCopilotAttachments("owner-a", [
+			new File(["sample"], "first.txt", { type: "text/plain" }),
+		]);
+		shared.failContentDeletes = true;
+		await discardCopilotAttachments([stored.id]);
+		expect(shared.objects.size).toBe(1);
+		expect((await sweepCopilotAttachments({ strict: true })).deferred).toBe(1);
+		const orphan = shared.objects.get(
+			`copilot-attachments/${stored.id}/content.aesgcm`,
+		);
+		if (!orphan) throw new Error("expected orphan");
+		orphan.lastModified = new Date(Date.now() - 36 * 60 * 1000);
+		await expect(sweepCopilotAttachments({ strict: true })).rejects.toThrow(
+			"cleanup incomplete",
+		);
+		shared.failContentDeletes = false;
+		expect((await sweepCopilotAttachments({ strict: true })).deleted).toBe(1);
+		expect(shared.objects.size).toBe(0);
 	});
 
 	it("preserves partial objects when S3 omits LastModified", async () => {
