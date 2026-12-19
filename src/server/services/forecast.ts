@@ -73,8 +73,8 @@ export async function cashflowForecast(
 		: liquid;
 	const ids = selected.map((a) => a.id);
 	const unconverted = new Set<string>();
-	const conv = (amount: number, currency: string) => {
-		const c = fx.convert(amount, currency, settings.baseCurrency, today);
+	const conv = (amount: number, currency: string, date = today) => {
+		const c = fx.convert(amount, currency, settings.baseCurrency, date);
 		if (c.missing) {
 			// Nothing is lost by leaving out an empty balance.
 			if (amount !== 0) unconverted.add(currency.toUpperCase());
@@ -226,7 +226,7 @@ export async function cashflowForecast(
 	const irregular = irregularDailyNet(
 		history.map((h) => ({
 			...h,
-			amountMinor: conv(h.amountMinor, h.currency),
+			amountMinor: conv(h.amountMinor, h.currency, h.bookingDate),
 		})),
 		historyFrom,
 		today,

@@ -87,6 +87,11 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - Every amount carries a currency. Aggregations convert through
   `FxTable` (`src/domain/fx.ts`) into the user's base currency and report
   currencies they could not convert instead of summing them.
+- FX reads share the ordered ECB publications in `ecb_days`. The server
+  downloads the public history on first use and after long gaps, then the
+  90-day feed on demand. Never send owner data or currency selections.
+  Use `FxTable.observation` for both conversions and freshness. A saved pair
+  wins on the same date. Never use a later publication or mix days for a cross.
 - Transactions are deduplicated per account by `external_id` when the source
   provides one and always by the content `fingerprint` (date, amount,
   currency, normalised description, counterparty IBAN). Re-importing a file

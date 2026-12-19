@@ -9,7 +9,7 @@ import {
 	providerHistoryGap,
 } from "./net-worth";
 import * as receivablesSvc from "./receivables";
-import { getSettings, listFxRates } from "./settings";
+import { getSettings, loadFxTable } from "./settings";
 
 type RecapMetric =
 	| "net_worth"
@@ -84,22 +84,6 @@ export async function recapReport(
 	};
 }
 
-/** Newest rate that can convert `currency` into `base`, in either direction. */
-function newestRateDate(
-	rates: readonly { date: string; base: string; quote: string }[],
-	currency: string,
-	base: string,
-): string | null {
-	let newest: string | null = null;
-	for (const rate of rates) {
-		const pair =
-			(rate.base === currency && rate.quote === base) ||
-			(rate.base === base && rate.quote === currency);
-		if (pair && (!newest || rate.date > newest)) newest = rate.date;
-	}
-	return newest;
-}
-
 function freshness(date: string | null, today: string) {
 	if (!date) return { score: 0, state: "missing" as const, ageDays: null };
 	const ageDays = Math.max(0, daysBetween(date, today));
@@ -129,7 +113,7 @@ export async function dataQuality(userId: string) {
 		]);
 	const [settings, rates] = await Promise.all([
 		getSettings(userId),
-		listFxRates(),
+		loadFxTable(),
 	]);
 	const entries = [
 		...accounts.map((item) => ({
@@ -158,10 +142,6 @@ export async function dataQuality(userId: string) {
 			name: item.name,
 			...freshness(item.balanceAsOf, today),
 		})),
-		// Rates are typed in by hand and nothing expires them, so an old one
-		// silently backs every foreign-currency figure while this card reported
-		// that everything was current. A currency in use without any rate at all
-		// is worse still: its positions are dropped from every total.
 		...[
 			...new Set(
 				[...accounts, ...assets, ...liabilities, ...receivables]
@@ -173,7 +153,7 @@ export async function dataQuality(userId: string) {
 			kind: "fxRate" as const,
 			name: `Wechselkurs ${currency} → ${settings.baseCurrency}`,
 			...freshness(
-				newestRateDate(rates, currency, settings.baseCurrency),
+				rates.observation(currency, settings.baseCurrency, today)?.date ?? null,
 				today,
 			),
 		})),

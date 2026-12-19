@@ -1661,6 +1661,11 @@ export const investmentSyncRuns = pgTable(
 	],
 );
 
+export const ecbDays = pgTable("ecb_days", {
+	date: date("date").primaryKey(),
+	rates: jsonb("rates").$type<Record<string, number>>().notNull(),
+});
+
 export const fxRates = pgTable(
 	"fx_rates",
 	{
