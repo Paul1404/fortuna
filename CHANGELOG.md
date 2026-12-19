@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.68.4 - 2026-12-19
+
+- Gespeicherte Vertragsdokumente und abgeschlossene Chats bleiben auch dann als erfolgreich bestätigt, wenn Fortuna temporäre Dateien erst später löschen kann.
+- Schlägt das Speichern eines Vertragsdokuments fehl, können Sie es mit derselben hochgeladenen PDF erneut versuchen. Bei abgebrochenen Mehrfachuploads räumt Fortuna die bereits übertragenen Dateien auf.
+
 ## 0.68.3 - 2026-12-19
 
 - Teilen sich mehrere Verträge eine Zahlung, zählen Fixkosten und Prognose sie nur einmal. Die Prognose berücksichtigt auch Pausen zwischen den Verträgen und die gewählten Konten.
