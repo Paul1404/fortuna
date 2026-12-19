@@ -615,13 +615,50 @@ export async function listEnableBankingInstitutions(userId: string) {
 	return entries.map(({ name, country }) => ({ name, country }));
 }
 
+export function canRenewBankConsent(connection: BankConnection) {
+	return (
+		connection.provider === "enable-banking" &&
+		(connection.status === "expired" ||
+			((connection.status === "active" || connection.status === "error") &&
+				connection.consentExpiresAt !== null &&
+				connection.consentExpiresAt <= new Date()))
+	);
+}
+
+export async function reconnectBank(userId: string, id: string) {
+	return withBankConnectionLock(userId, id, async (fence) => {
+		const connection = await db.query.bankConnections.findFirst({
+			where: and(
+				eq(bankConnections.userId, userId),
+				eq(bankConnections.id, id),
+			),
+		});
+		if (!connection || !canRenewBankConsent(connection))
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Diese Bankfreigabe kann nicht erneuert werden.",
+			});
+		if (connection.automaticRetryAt && connection.automaticRetryAt > new Date())
+			throw new ORPCError("TOO_MANY_REQUESTS", {
+				message: "Bitte die Wartezeit der Bank abwarten.",
+			});
+		return beginEnableBankingConnection(
+			userId,
+			connection.institutionName,
+			connection.institutionCountry,
+			fence,
+		);
+	});
+}
+
 export async function beginEnableBankingConnection(
 	userId: string,
 	institutionName: string,
 	institutionCountry: string,
+	fence?: BankSyncFence,
 ): Promise<{ redirectUrl: string }> {
 	const credential = await credentialFor(userId);
-	const institutions = await listInstitutions(credential);
+	const fetcher = fence ? fetchWithFence(fence.signal) : fetch;
+	const institutions = await listInstitutions(credential, fetcher);
 	// Name and country together, so a request cannot name an institution in a
 	// country the application was never offered.
 	if (
@@ -636,25 +673,47 @@ export async function beginEnableBankingConnection(
 	const validUntil = `${addDays(todayIso(), 90)}T23:59:59Z`;
 	const redirectBase = process.env.BETTER_AUTH_URL?.replace(/\/$/, "");
 	if (!redirectBase) throw new Error("Die öffentliche Fortuna-URL fehlt");
-	const started = await startEnableBankingAuthorization(credential, {
-		institutionName,
-		institutionCountry,
-		state,
-		redirectUrl: `${redirectBase}/api/bank/enable-banking/callback`,
-		validUntil,
-	});
-	await db.insert(bankConnections).values({
-		userId,
-		provider: "enable-banking",
+	const started = await startEnableBankingAuthorization(
+		credential,
+		{
+			institutionName,
+			institutionCountry,
+			state,
+			redirectUrl: `${redirectBase}/api/bank/enable-banking/callback`,
+			validUntil,
+		},
+		fetcher,
+	);
+	const authorization = {
 		providerConnectionId: state,
-		institutionName,
-		institutionCountry,
-		status: "pending",
 		encryptedSecret: encryptSecret(
-			JSON.stringify({ state, authorizationId: started.authorizationId }),
+			JSON.stringify({
+				state,
+				authorizationId: started.authorizationId,
+				validUntil,
+			}),
 		),
-		consentExpiresAt: new Date(validUntil),
-	});
+	};
+	if (fence) {
+		// Keep the expired row retryable even if the owner closes the bank page.
+		// Only the latest state can activate it, and only after session exchange.
+		await withBankSyncFenceTransaction(fence, (tx) =>
+			tx
+				.update(bankConnections)
+				.set({ ...authorization, status: "expired", lastError: null })
+				.where(eq(bankConnections.id, fence.connectionId)),
+		);
+	} else {
+		await db.insert(bankConnections).values({
+			userId,
+			provider: "enable-banking",
+			institutionName,
+			institutionCountry,
+			status: "pending",
+			...authorization,
+			consentExpiresAt: new Date(validUntil),
+		});
+	}
 	return { redirectUrl: started.url };
 }
 
@@ -705,7 +764,7 @@ export async function completeEnableBankingConnection(
 		where: and(
 			eq(bankConnections.provider, "enable-banking"),
 			eq(bankConnections.providerConnectionId, state),
-			inArray(bankConnections.status, ["pending", "error"]),
+			inArray(bankConnections.status, ["pending", "error", "expired"]),
 		),
 	});
 	if (!connection)
@@ -723,7 +782,7 @@ export async function completeEnableBankingConnection(
 					eq(bankConnections.id, connection.id),
 					eq(bankConnections.provider, "enable-banking"),
 					eq(bankConnections.providerConnectionId, state),
-					inArray(bankConnections.status, ["pending", "error"]),
+					inArray(bankConnections.status, ["pending", "error", "expired"]),
 				),
 			});
 			if (!current)
@@ -777,10 +836,24 @@ async function completeEnableBankingConnectionLocked(
 	// failed. The session is kept so the owner can retry the sync, which reads
 	// the account list from the session itself, instead of approving again.
 	const stored: StoredSession = { sessionId, accountUids: uids };
-	const grantedUntil = text(object(session.access)?.valid_until);
+	const grantedUntil =
+		text(object(session.access)?.valid_until) ?? text(pending?.validUntil);
 	const consentExpiresAt = grantedUntil ? new Date(grantedUntil) : null;
-	await withBankSyncFenceTransaction(fence, (tx) =>
-		tx
+	await withBankSyncFenceTransaction(fence, async (tx) => {
+		// A new session may reuse a UID for a different account. Force the
+		// first match through the stable reference and currency, even on retry.
+		if (connection.status === "expired") {
+			await tx
+				.update(accounts)
+				.set({ providerAccountId: null })
+				.where(
+					and(
+						eq(accounts.userId, connection.userId),
+						eq(accounts.bankConnectionId, connection.id),
+					),
+				);
+		}
+		await tx
 			.update(bankConnections)
 			.set({
 				// Rotated off the state value so a replayed callback matches nothing.
@@ -793,8 +866,8 @@ async function completeEnableBankingConnectionLocked(
 				status: "active",
 				lastError: null,
 			})
-			.where(eq(bankConnections.id, connection.id)),
-	);
+			.where(eq(bankConnections.id, connection.id));
+	});
 	try {
 		// Through the same gate as Abgleichen and the automatic sync: the row is
 		// active from the update above, so another open tab could start its own
@@ -843,7 +916,7 @@ export async function failEnableBankingConnection(
 		where: and(
 			eq(bankConnections.provider, "enable-banking"),
 			eq(bankConnections.providerConnectionId, state),
-			inArray(bankConnections.status, ["pending", "error"]),
+			inArray(bankConnections.status, ["pending", "error", "expired"]),
 		),
 	});
 	if (!connection) return;
@@ -855,13 +928,21 @@ export async function failEnableBankingConnection(
 						eq(bankConnections.id, connection.id),
 						eq(bankConnections.provider, "enable-banking"),
 						eq(bankConnections.providerConnectionId, state),
-						inArray(bankConnections.status, ["pending", "error"]),
+						inArray(bankConnections.status, ["pending", "error", "expired"]),
 					),
 				});
 				if (!current) return;
 				await tx
 					.update(bankConnections)
-					.set({ status: "error", lastError: message.slice(0, 200) })
+					.set(
+						current.status === "expired"
+							? {
+									providerConnectionId: null,
+									encryptedSecret: null,
+									lastError: message.slice(0, 200),
+								}
+							: { status: "error", lastError: message.slice(0, 200) },
+					)
 					.where(eq(bankConnections.id, connection.id));
 			}),
 		);
@@ -985,6 +1066,22 @@ export async function syncEnableBankingConnection(
 				);
 			}
 		}
+		// Unmatched accounts from the previous consent stay in the ledger.
+		const unmatched = await db
+			.select({
+				id: accounts.id,
+				currency: accounts.currency,
+				reference: accounts.providerAccountRef,
+				iban: accounts.iban,
+			})
+			.from(accounts)
+			.where(
+				and(
+					eq(accounts.userId, userId),
+					eq(accounts.bankConnectionId, id),
+					isNull(accounts.providerAccountId),
+				),
+			);
 		let accountsLinked = 0;
 		let imported = 0;
 		let promoted = 0;
@@ -1010,7 +1107,21 @@ export async function syncEnableBankingConnection(
 			);
 			if (match.superseded) continue;
 			let account = match.account;
+			if (account) {
+				const matchedId = account.id;
+				const index = unmatched.findIndex((row) => row.id === matchedId);
+				if (index >= 0) unmatched.splice(index, 1);
+			}
 			if (!account) {
+				// Without a reference on both sides a changed UID is not evidence of a new account.
+				if (
+					unmatched.some(
+						(row) =>
+							row.currency === balance.currency &&
+							(!reference || !sameRef(row.reference ?? row.iban)),
+					)
+				)
+					continue;
 				stage = "account_create";
 				[account] = await withBankSyncFenceTransaction(fence, async (tx) => {
 					const names = await tx
@@ -1228,7 +1339,9 @@ export async function syncEnableBankingConnection(
 					lastSyncAt: new Date(),
 					lastError: consentExpired
 						? "Bankfreigabe abgelaufen. Bitte erneut verbinden."
-						: null,
+						: unmatched.length
+							? "Die neue Freigabe deckt nicht alle bisherigen Konten eindeutig ab. Die letzten Kontostände bleiben erhalten."
+							: null,
 					automaticRetryAt: null,
 				})
 				.where(eq(bankConnections.id, id)),

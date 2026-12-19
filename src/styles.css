@@ -91,7 +91,7 @@
   --fortuna-border-strong: #AEB9CE;
   --fortuna-text: #0E1626;
   --fortuna-text-secondary: #47536B;
-  --fortuna-text-muted: #77839A;
+  --fortuna-text-muted: #5D6A81;
   --fortuna-text-inverse: #FFFFFF;
   --fortuna-brand: #0018A8;
   --fortuna-brand-hover: #00126F;
@@ -446,5 +446,17 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+}
+
+.select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235D6A81' stroke-width='2'%3E%3Cpath d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
+}
+.dark .select-chevron, .on-navy .select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23B2BEDC' stroke-width='2'%3E%3Cpath d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  .select-chevron {
+    appearance: auto;
   }
 }

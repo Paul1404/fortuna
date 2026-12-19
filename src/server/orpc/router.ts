@@ -901,6 +901,11 @@ export const router = {
 	},
 
 	connections: {
+		reconnect: mutation
+			.input(IdInput)
+			.handler(({ context, input }) =>
+				enableBankingSvc.reconnectBank(context.user.id, input.id),
+			),
 		list: authed.handler(({ context }) =>
 			connectionsSvc.listConnections(context.user.id),
 		),

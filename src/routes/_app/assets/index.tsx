@@ -11,6 +11,7 @@ import {
 	InlineAddRow,
 	SectionHeader,
 	SettledGroup,
+	SheetFilter,
 	SheetRow,
 } from "@/components/sheet";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +35,6 @@ import {
 import { ASSET_CATEGORY_LABELS } from "@/lib/labels";
 import { orpc } from "@/lib/orpc";
 import { ASSET_CATEGORIES } from "@/lib/schemas";
-import { cn } from "@/lib/utils";
 
 // Sheets group categories the way a person thinks about them; sections inside
 // a sheet are free text the user chooses (defaults to the category label).
@@ -94,7 +94,7 @@ function AssetsPage() {
 	);
 	const { data: nw } = useSuspenseQuery(orpc.netWorth.current.queryOptions());
 	const { data: settings } = useSuspenseQuery(orpc.settings.get.queryOptions());
-	const f = useFormat();
+
 	const invalidate = useInvalidateAll();
 	const [addingIn, setAddingIn] = useState<string | null>(null);
 	const [valuing, setValuing] = useState<string | null>(null);
@@ -136,15 +136,14 @@ function AssetsPage() {
 		const name = a.section?.trim() || ASSET_CATEGORY_LABELS[a.category];
 		sections.set(name, [...(sections.get(name) ?? []), a]);
 	}
-	const physical = nw.allocation.filter(
-		(a) => !["cash", "investments"].includes(a.key),
+	const physical = nw.allocation.filter((a) =>
+		ASSET_CATEGORIES.some((category) => category === a.key),
 	);
 
 	return (
 		<div className="space-y-5">
 			<PageHeader
 				title="Sachwerte"
-				subtitle="Einen Sachwert antippen, um seinen Wert zu aktualisieren; jede Änderung wird als datierte Bewertung gespeichert"
 				actions={
 					<>
 						<Button onClick={() => setAddingIn("__new")}>
@@ -158,36 +157,23 @@ function AssetsPage() {
 					</>
 				}
 			/>
-			<div className="flex flex-wrap gap-x-1 border-b border-border">
-				{sheetTotals.map((s) => (
-					<button
-						key={s.key}
-						type="button"
-						aria-pressed={current.key === s.key}
-						onClick={() =>
-							navigate({ search: s.key === "all" ? {} : { sheet: s.key } })
-						}
-						className={cn(
-							"-mb-px min-h-11 border-b-2 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-focus",
-							current.key === s.key
-								? "border-brand text-text"
-								: "border-transparent text-text-secondary hover:text-text",
-						)}
-					>
-						<span className="block text-[13px] font-medium">{s.label}</span>
-						<span className="amount block text-[11px] text-text-muted">
-							{f.money(s.totalMinor, undefined, { compact: true })}
-						</span>
-					</button>
-				))}
-			</div>
-			<div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+			<SheetFilter
+				sheets={sheetTotals}
+				current={current.key}
+				onChange={(key) =>
+					navigate({ search: key === "all" ? {} : { sheet: key } })
+				}
+			/>
+			<div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
 				<div className="space-y-4">
 					{sections.size === 0 && addingIn !== "__new" ? (
 						<Card>
 							<EmptyState
-								title="Dieser Bereich ist leer"
-								description="Füge wertvollen Besitz hinzu, zum Beispiel eine Wohnung, ein Auto, eine Uhr oder Gold."
+								title={
+									current.key === "all"
+										? "Noch keine Sachwerte"
+										: `Keine Sachwerte in „${current.label}“`
+								}
 								action={
 									<Button onClick={() => setAddingIn("__new")}>
 										Sachwert hinzufügen
@@ -277,10 +263,7 @@ function AssetsPage() {
 					</SettledGroup>
 				</div>
 				<Card className="self-start">
-					<CardHeader
-						title="Sachwerte nach Klasse"
-						subtitle={`Sachwerte ${f.money(nw.physicalMinor)}`}
-					/>
+					<CardHeader title="Sachwerte nach Klasse" />
 					<CardBody>
 						{physical.length ? (
 							<Donut
@@ -437,7 +420,7 @@ function NewAssetRow({
 						name="name"
 						required
 						autoFocus
-						placeholder="z. B. Rolex Submariner 126610LN"
+						placeholder="z. B. Armbanduhr"
 					/>
 				</Field>
 				<Field label="Kategorie" htmlFor="na-cat">
@@ -445,7 +428,7 @@ function NewAssetRow({
 						id="na-cat"
 						name="category"
 						defaultValue={defaultCategory}
-						className="w-40"
+						className="w-52"
 					>
 						{ASSET_CATEGORIES.map((c) => (
 							<option key={c} value={c}>
@@ -468,7 +451,7 @@ function NewAssetRow({
 						id="na-cur"
 						name="currency"
 						defaultValue={defaultCurrency}
-						className="w-20"
+						className="w-24"
 					>
 						{CURRENCIES.map((c) => (
 							<option key={c}>{c}</option>

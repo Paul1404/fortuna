@@ -9,12 +9,13 @@ import {
 	SectionHeader,
 	SettledGroup,
 	SheetBar,
+	SheetFilter,
 	SheetRow,
 } from "@/components/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -34,7 +35,6 @@ import {
 import { LIABILITY_TYPE_LABELS } from "@/lib/labels";
 import { orpc } from "@/lib/orpc";
 import { LIABILITY_TYPES } from "@/lib/schemas";
-import { cn } from "@/lib/utils";
 
 const SHEETS: {
 	key: string;
@@ -100,13 +100,7 @@ export function LiabilitiesPanel({
 	const [acting, setActing] = useState<string | null>(
 		highlight && rows.some((row) => row.id === highlight) ? highlight : null,
 	);
-	const [selected, setSelected] = useState<string | null>(
-		highlight ?? rows.find((row) => row.isActive)?.id ?? rows[0]?.id ?? null,
-	);
-	const { data: detail } = useQuery({
-		...orpc.liabilities.get.queryOptions({ input: { id: selected ?? "" } }),
-		enabled: Boolean(selected),
-	});
+	const [selection, setSelected] = useState(highlight);
 	const update = useMutation(
 		orpc.liabilities.update.mutationOptions({
 			onSuccess: () => invalidate(),
@@ -118,7 +112,7 @@ export function LiabilitiesPanel({
 	const active = rows.filter((r) => r.isActive);
 	const sheetTotals = SHEETS.map((s) => ({
 		...s,
-		totalMinor: active
+		totalMinor: -active
 			.filter(
 				(l) => s.types.includes(l.type) && l.currency === settings.baseCurrency,
 			)
@@ -127,6 +121,14 @@ export function LiabilitiesPanel({
 	const { open, settled } = splitSettled(
 		rows.filter((l) => current.types.includes(l.type)),
 	);
+	const selected =
+		[...open, ...settled].find((row) => row.id === selection)?.id ??
+		open[0]?.id ??
+		settled[0]?.id;
+	const { data: detail } = useQuery({
+		...orpc.liabilities.get.queryOptions({ input: { id: selected ?? "" } }),
+		enabled: Boolean(selected),
+	});
 	const sections = new Map<string, Row[]>();
 	for (const l of open) {
 		const name = l.section?.trim() || LIABILITY_TYPE_LABELS[l.type];
@@ -157,7 +159,9 @@ export function LiabilitiesPanel({
 					l.linkedAssetName || l.linkedAccountName ? (
 						<>
 							{l.linkedAssetName ? (
-								<Badge>für {l.linkedAssetName}</Badge>
+								<Badge className="max-w-full whitespace-normal wrap-anywhere">
+									für {l.linkedAssetName}
+								</Badge>
 							) : null}
 							{l.linkedAccountName ? <Badge>vom Konto</Badge> : null}
 						</>
@@ -194,11 +198,15 @@ export function LiabilitiesPanel({
 					<span>
 						Gesamtschulden{" "}
 						<Money
-							amountMinor={nw.totalLiabilitiesMinor}
+							amountMinor={-nw.totalLiabilitiesMinor}
 							tone={nw.totalLiabilitiesMinor > 0 ? "negative" : "default"}
 							className="text-[13px]"
 						/>{" "}
-						· {f.money(monthly)} monatliche Zahlungen · Schuldenquote{" "}
+						{nw.creditCardDebtMinor > 0
+							? `(davon ${f.money(nw.creditCardDebtMinor)} auf Konten)`
+							: null}
+						<br />
+						Monatsraten {f.money(monthly)}, Schuldenquote{" "}
 						{nw.totalAssetsMinor > 0
 							? f
 									.percent(
@@ -221,34 +229,21 @@ export function LiabilitiesPanel({
 					</>
 				}
 			/>
-			<div className="flex flex-wrap gap-x-1 border-b border-border">
-				{sheetTotals.map((s) => (
-					<button
-						key={s.key}
-						type="button"
-						aria-pressed={current.key === s.key}
-						onClick={() => onSheet(s.key === "all" ? undefined : s.key)}
-						className={cn(
-							"-mb-px min-h-11 border-b-2 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-focus",
-							current.key === s.key
-								? "border-brand text-text"
-								: "border-transparent text-text-secondary hover:text-text",
-						)}
-					>
-						<span className="block text-[13px] font-medium">{s.label}</span>
-						<span className="amount block text-[11px] text-text-muted">
-							{f.money(s.totalMinor, undefined, { compact: true })}
-						</span>
-					</button>
-				))}
-			</div>
-			<div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+			<SheetFilter
+				sheets={sheetTotals}
+				current={current.key}
+				onChange={(key) => onSheet(key === "all" ? undefined : key)}
+			/>
+			<div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 				<div className="space-y-4">
 					{open.length === 0 ? (
 						<Card>
 							<EmptyState
-								title="Dieser Bereich ist leer"
-								description="Füge ein Immobiliendarlehen, eine Fahrzeugfinanzierung oder einen Privatkredit hinzu, um ihn deinem Vermögen gegenüberzustellen."
+								title={
+									current.key === "all"
+										? "Keine offenen Verbindlichkeiten"
+										: `Keine Einträge in „${current.label}“`
+								}
 								action={
 									<Button onClick={() => setEditing("new")}>
 										Verbindlichkeit hinzufügen
@@ -281,75 +276,87 @@ export function LiabilitiesPanel({
 				</div>
 				{/* The history beside the list where there is room; on a phone it
 				    is the Verlauf entry of a row's actions. */}
-				<Card className="hidden self-start xl:flex">
-					<CardHeader
-						title="Schuldenverlauf"
-						subtitle={detail?.name ?? "Verbindlichkeit auswählen"}
-					/>
-					<CardBody>
-						{detail && detail.balances.length > 0 ? (
-							<LineChart
-								ariaLabel={`Schuldenverlauf von ${detail.name}`}
-								series={[
-									{
-										key: "b",
-										label: "Restschuld",
-										points: detail.balances.map((b) => ({
-											x: b.date,
-											y: b.balanceMinor,
-										})),
-										area: true,
-										color: "var(--fortuna-negative)",
-									},
-								]}
-								currency={detail.currency}
-								height={200}
-							/>
-						) : (
-							<p className="text-xs text-text-muted">Kein Verlauf vorhanden.</p>
-						)}
-						{detail ? (
-							<dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-								{detail.originalAmountMinor !== null ? (
-									<>
-										<dt className="text-text-muted">Ursprünglicher Betrag</dt>
-										<dd className="text-right">
-											<Money
-												amountMinor={detail.originalAmountMinor}
-												currency={detail.currency}
-												weight="medium"
-											/>
-										</dd>
-									</>
-								) : null}
-								{detail.startDate ? (
-									<>
-										<dt className="text-text-muted">Start</dt>
-										<dd className="text-right font-mono">
-											{f.date(detail.startDate)}
-										</dd>
-									</>
-								) : null}
-								{detail.endDate ? (
-									<>
-										<dt className="text-text-muted">Ende</dt>
-										<dd className="text-right font-mono">
-											{f.date(detail.endDate)}
-										</dd>
-									</>
-								) : null}
-								{detail.notes ? (
-									<>
-										<dt className="text-text-muted">Notizen</dt>
-										<dd className="col-span-2 whitespace-pre-wrap text-text-secondary">
-											{detail.notes}
-										</dd>
-									</>
-								) : null}
-							</dl>
-						) : null}
-					</CardBody>
-				</Card>
+				{selected ? (
+					<Card className="hidden self-start wrap-anywhere xl:flex">
+						<CardHeader
+							title="Schuldenverlauf"
+							subtitle={detail?.name ?? "Verbindlichkeit auswählen"}
+						/>
+						<CardBody>
+							{detail && detail.balances.length > 1 ? (
+								<LineChart
+									ariaLabel={`Schuldenverlauf von ${detail.name}`}
+									series={[
+										{
+											key: "b",
+											label: "Restschuld",
+											points: detail.balances.map((b) => ({
+												x: b.date,
+												y: b.balanceMinor,
+											})),
+											area: true,
+											color: "var(--fortuna-negative)",
+										},
+									]}
+									currency={detail.currency}
+									height={200}
+								/>
+							) : detail?.balances[0] ? (
+								<p className="flex flex-wrap justify-between gap-2 text-sm">
+									<span>{f.date(detail.balances[0].date)}</span>
+									<Money
+										amountMinor={detail.balances[0].balanceMinor}
+										currency={detail.currency}
+									/>
+								</p>
+							) : (
+								<p className="text-xs text-text-muted">
+									Kein Verlauf vorhanden.
+								</p>
+							)}
+							{detail ? (
+								<dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+									{detail.originalAmountMinor !== null ? (
+										<>
+											<dt className="text-text-muted">Ursprünglicher Betrag</dt>
+											<dd className="text-right">
+												<Money
+													amountMinor={detail.originalAmountMinor}
+													currency={detail.currency}
+													weight="medium"
+												/>
+											</dd>
+										</>
+									) : null}
+									{detail.startDate ? (
+										<>
+											<dt className="text-text-muted">Start</dt>
+											<dd className="text-right font-mono">
+												{f.date(detail.startDate)}
+											</dd>
+										</>
+									) : null}
+									{detail.endDate ? (
+										<>
+											<dt className="text-text-muted">Ende</dt>
+											<dd className="text-right font-mono">
+												{f.date(detail.endDate)}
+											</dd>
+										</>
+									) : null}
+									{detail.notes ? (
+										<>
+											<dt className="text-text-muted">Notizen</dt>
+											<dd className="col-span-2 whitespace-pre-wrap text-text-secondary">
+												{detail.notes}
+											</dd>
+										</>
+									) : null}
+								</dl>
+							) : null}
+						</CardBody>
+					</Card>
+				) : null}
 			</div>
 			{actingRow ? (
 				<LiabilityActions
@@ -533,10 +540,7 @@ function LiabilityDialog({
 	);
 	return (
 		<Dialog open onOpenChange={(o) => !o && onClose()}>
-			<DialogContent
-				title={row ? row.name : "Verbindlichkeit hinzufügen"}
-				description="Verknüpfe ein Kreditkartenkonto, um hier nur die Konditionen zu führen. Die Restschuld kommt dann vom Konto und wird nicht doppelt gezählt."
-			>
+			<DialogContent title={row ? row.name : "Verbindlichkeit hinzufügen"}>
 				<form
 					onSubmit={(e) => {
 						e.preventDefault();
@@ -601,7 +605,7 @@ function LiabilityDialog({
 					<Field
 						label="Bereich"
 						htmlFor="l-section"
-						hint="Gruppierung in der Übersicht; standardmäßig der Typ."
+						hint="Ohne Angabe gilt der Typ."
 					>
 						<Input
 							id="l-section"
@@ -711,7 +715,7 @@ function LiabilityDialog({
 							))}
 						</NativeSelect>
 					</Field>
-					<Field label="Verknüpftes Kreditkartenkonto" htmlFor="l-acc">
+					<Field label="Kreditkartenkonto für die Restschuld" htmlFor="l-acc">
 						<NativeSelect
 							id="l-acc"
 							name="linkedAccountId"
@@ -744,8 +748,8 @@ function LiabilityDialog({
 							rows={2}
 						/>
 					</Field>
-					<div className="flex items-center justify-between sm:col-span-2">
-						{row ? (
+					{row ? (
+						<div className="sm:col-span-2">
 							<Button
 								type="button"
 								variant="destructive"
@@ -759,21 +763,19 @@ function LiabilityDialog({
 							>
 								Löschen
 							</Button>
-						) : (
-							<span />
-						)}
-						<div className="flex gap-2">
-							<Button type="button" variant="ghost" onClick={onClose}>
-								Abbrechen
-							</Button>
-							<Button
-								type="submit"
-								disabled={create.isPending || update.isPending}
-							>
-								Speichern
-							</Button>
 						</div>
-					</div>
+					) : null}
+					<DialogFooter className="sm:col-span-2">
+						<Button type="button" variant="ghost" onClick={onClose}>
+							Abbrechen
+						</Button>
+						<Button
+							type="submit"
+							disabled={create.isPending || update.isPending}
+						>
+							Speichern
+						</Button>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>

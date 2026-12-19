@@ -33,7 +33,7 @@ describe("filterChips", () => {
 		expect(chips.map((chip) => chip.label)).toEqual([
 			"Girokonto",
 			"Lebensmittel",
-			"01.09.2026 – 30.09.2026",
+			"01.09.2026 bis 30.09.2026",
 			"Ausgaben",
 			"Ohne Umbuchungen",
 			"Größte Ausgabe",

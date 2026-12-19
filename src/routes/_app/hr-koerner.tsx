@@ -87,7 +87,7 @@ function Evidence({ observation }: { observation: Observation }) {
 	const f = useFormat();
 	return (
 		<details className="mt-3 text-xs text-text-secondary">
-			<summary className="cursor-pointer text-brand">
+			<summary className="cursor-pointer text-brand pointer-coarse:min-h-11">
 				Warum sehe ich das?
 			</summary>
 			<dl className="mt-2 grid gap-1 sm:grid-cols-2">
@@ -95,7 +95,7 @@ function Evidence({ observation }: { observation: Observation }) {
 					.filter(([key]) => key !== "transactionId")
 					.map(([key, value]) => (
 						<div key={key} className="flex flex-wrap justify-between gap-2">
-							<dt>{evidenceLabel[key] ?? key}</dt>
+							<dt>{evidenceLabel[key] ?? "Weitere Angabe"}</dt>
 							<dd className="font-medium text-text">
 								{typeof value === "number" &&
 								key.endsWith("Minor") &&
@@ -280,7 +280,15 @@ function KoernerPage() {
 		<div className="space-y-5">
 			<PageHeader
 				title="Hinweise und Entscheidungen"
-				subtitle="Was Hr. Körner festgestellt hat und wie Sie entschieden haben"
+				subtitle={
+					<>
+						Letzte Prüfung{" "}
+						{health?.lastSucceededAt
+							? f.dateTime(health.lastSucceededAt)
+							: "steht aus"}
+						{health?.lastErrorClass ? " (fehlgeschlagen)" : ""}
+					</>
+				}
 				actions={
 					<>
 						<Button
@@ -288,49 +296,36 @@ function KoernerPage() {
 							disabled={review.isPending}
 							onClick={() => review.mutate(undefined)}
 						>
-							{review.isPending ? "Prüfe ..." : "Jetzt prüfen"}
+							{review.isPending ? "Prüfe …" : "Jetzt prüfen"}
 						</Button>
 						<Button asChild>
-							<Link to="/">Zum Dashboard</Link>
+							<Link to="/settings/hr-koerner">Finanzregeln</Link>
 						</Button>
 					</>
 				}
 			/>
-			<p className="text-xs text-text-muted">
-				Letzte Prüfung:{" "}
-				{health?.lastSucceededAt
-					? f.dateTime(health.lastSucceededAt)
-					: "noch keine"}
-				{health?.lastErrorClass ? " · Prüfung fehlgeschlagen" : ""}
-			</p>
-			<section className="space-y-3">
-				<h2 className="font-display text-xl">Aktuelle Hinweise</h2>
-				{open.length ? (
-					open.map(renderCard)
-				) : (
-					<p className="text-sm text-text-muted">Keine aktuellen Hinweise.</p>
-				)}
-			</section>
-
-			<section className="space-y-3">
-				<h2 className="font-display text-xl">
-					Erledigt und bewusst entschieden ({closed.length})
-				</h2>
-				{closed.length ? (
-					closed.map(renderCard)
-				) : (
-					<p className="text-sm text-text-muted">Noch nichts entschieden.</p>
-				)}
-			</section>
-			<section className="space-y-3">
-				<h2 className="font-display text-xl">Pausiert ({snoozed.length})</h2>
-				{snoozed.length ? (
-					snoozed.map(renderCard)
-				) : (
-					<p className="text-sm text-text-muted">Nichts pausiert.</p>
-				)}
-			</section>
-
+			{open.length ? (
+				<section className="space-y-3">
+					<h2 className="font-display text-xl">Aktuelle Hinweise</h2>
+					{open.map(renderCard)}
+				</section>
+			) : (
+				<p className="text-sm text-text-secondary">Keine aktuellen Hinweise.</p>
+			)}
+			{snoozed.length ? (
+				<section className="space-y-3">
+					<h2 className="font-display text-xl">Pausiert ({snoozed.length})</h2>
+					{snoozed.map(renderCard)}
+				</section>
+			) : null}
+			{closed.length ? (
+				<details className="space-y-3">
+					<summary className="cursor-pointer font-display text-xl pointer-coarse:min-h-11">
+						Erledigte Hinweise ({closed.length})
+					</summary>
+					{closed.map(renderCard)}
+				</details>
+			) : null}
 			<RecapHistory />
 			{profile.weeklyReportEnabled ? (
 				<Card>
@@ -338,7 +333,7 @@ function KoernerPage() {
 						title="Wochenbericht"
 						subtitle={`Stand ${f.date(report.asOf)}`}
 					/>
-					<CardBody className="grid gap-3 sm:grid-cols-3">
+					<CardBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<div>
 							<p className="text-xs text-text-muted">Nettovermögen</p>
 							<Money
@@ -377,9 +372,8 @@ function KoernerPage() {
 								signed
 							/>
 						</div>
-						<p className="text-xs text-text-secondary sm:col-span-3">
-							{report.observationCount} offene Hinweise · die Wochenveränderung
-							ist keine Rendite.
+						<p className="text-xs text-text-secondary col-span-full">
+							Die Veränderung enthält auch Einzahlungen und Auszahlungen.
 						</p>
 					</CardBody>
 				</Card>
@@ -434,17 +428,6 @@ function KoernerPage() {
 					</CardBody>
 				</Card>
 			) : null}
-			<Card>
-				<CardHeader
-					title="Finanzregeln"
-					subtitle="Ziele und Warnschwellen bestimmen, worauf ich achte."
-				/>
-				<CardBody>
-					<Button asChild variant="outline">
-						<Link to="/settings/hr-koerner">Regeln bearbeiten</Link>
-					</Button>
-				</CardBody>
-			</Card>
 		</div>
 	);
 }
@@ -478,7 +461,11 @@ function RecapHistory() {
 						className="w-auto"
 						onChange={(event) => {
 							const { value } = event.currentTarget;
-							navigate({ search: { recap: value }, replace: true });
+							navigate({
+								search: { recap: value },
+								replace: true,
+								resetScroll: false,
+							});
 						}}
 					>
 						{months.map((key) => (
@@ -497,7 +484,7 @@ function RecapHistory() {
 						Der Rückblick ließ sich nicht laden.
 					</p>
 				) : isPending ? (
-					<p className="text-sm text-text-muted">Lade ...</p>
+					<p className="text-sm text-text-muted">Lade …</p>
 				) : null}
 			</CardBody>
 		</Card>

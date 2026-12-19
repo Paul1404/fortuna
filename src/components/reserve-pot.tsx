@@ -50,7 +50,7 @@ export function ReservePot({
 								pot.full ? "text-positive" : "text-text-secondary",
 							)}
 						>
-							— {reservePotState(pot)}
+							({reservePotState(pot)})
 						</span>
 					</span>
 				</div>

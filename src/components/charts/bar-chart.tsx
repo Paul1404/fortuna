@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
-	compactMoneyLabel,
+	moneyAxis,
 	niceTicks,
 	useMeasure,
 	visibleAxisLabelIndices,
@@ -24,7 +24,7 @@ type Props = {
 	ariaLabel: string;
 };
 
-const PAD = { top: 16, right: 12, bottom: 32, left: 52 };
+const PAD = { top: 16, right: 12, bottom: 32 };
 
 export function BarChart({
 	groups,
@@ -37,8 +37,9 @@ export function BarChart({
 }: Props) {
 	const [ref, width] = useMeasure<HTMLDivElement>();
 	const f = useFormat();
-	const [hover, setHover] = useState<number | null>(null);
-	const cur = currency ?? f.baseCurrency;
+	const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+	const hover = groups.findIndex((group) => group.x === selectedMonth);
+
 	if (groups.length === 0)
 		return (
 			<div
@@ -61,30 +62,33 @@ export function BarChart({
 	maxY += padY;
 	if (minY < 0) minY -= padY;
 	const ticks = niceTicks(minY, maxY, 4);
-	const plotW = width - PAD.left - PAD.right;
+	const cur = currency ?? f.baseCurrency;
+	const { labels, left } = moneyAxis(ticks, cur, f.locale);
+	const plotW = width - left - PAD.right;
 	const plotH = height - PAD.top - PAD.bottom;
 	const slot = plotW / groups.length;
 	const barW = Math.max(3, Math.min(22, (slot * 0.7) / series.length));
 	const py = (y: number) => PAD.top + (1 - (y - minY) / (maxY - minY)) * plotH;
-	const gx = (i: number) => PAD.left + slot * i + slot / 2;
+	const gx = (i: number) => left + slot * i + slot / 2;
 	const visibleLabels = new Set(visibleAxisLabelIndices(groups.length, slot));
 
 	return (
 		<div ref={ref} className={cn("relative w-full", className)}>
 			<svg
-				width={width}
+				width="100%"
+				viewBox={`0 0 ${width} ${height}`}
 				height={height}
 				role="img"
 				aria-label={ariaLabel}
 				onPointerLeave={(event) => {
-					if (event.pointerType !== "touch") setHover(null);
+					if (event.pointerType !== "touch") setSelectedMonth(null);
 				}}
 				className="block"
 			>
-				{ticks.map((t) => (
+				{ticks.map((t, i) => (
 					<g key={t}>
 						<line
-							x1={PAD.left}
+							x1={left}
 							x2={width - PAD.right}
 							y1={py(t)}
 							y2={py(t)}
@@ -95,24 +99,24 @@ export function BarChart({
 							}
 						/>
 						<text
-							x={PAD.left - 8}
+							x={left - 8}
 							y={py(t)}
 							textAnchor="end"
 							dominantBaseline="middle"
 							className="fill-text-muted font-sans text-[10px]"
 						>
-							{compactMoneyLabel(t, cur, f.locale)}
+							{labels[i]}
 						</text>
 					</g>
 				))}
 				{groups.map((g, i) => (
 					<g
 						key={g.x}
-						onPointerEnter={() => setHover(i)}
-						onPointerDown={() => setHover(i)}
+						onPointerEnter={() => setSelectedMonth(g.x)}
+						onPointerDown={() => setSelectedMonth(g.x)}
 					>
 						<rect
-							x={PAD.left + slot * i}
+							x={left + slot * i}
 							y={PAD.top}
 							width={slot}
 							height={plotH}
@@ -131,7 +135,7 @@ export function BarChart({
 									x={x + 0.5}
 									y={Math.min(y0, y1)}
 									width={barW - 1}
-									height={Math.max(1, Math.abs(y1 - y0))}
+									height={v === 0 ? 0 : Math.max(1, Math.abs(y1 - y0))}
 									fill={s.color}
 									rx={1}
 								/>
@@ -141,7 +145,9 @@ export function BarChart({
 							<text
 								x={gx(i)}
 								y={height - 10}
-								textAnchor="middle"
+								textAnchor={
+									i === groups.length - 1 && slot < 40 ? "end" : "middle"
+								}
 								className="fill-text-muted font-sans text-[10px]"
 							>
 								{g.label}
@@ -164,7 +170,7 @@ export function BarChart({
 					/>
 				) : null}
 			</svg>
-			{hover !== null ? (
+			{hover >= 0 ? (
 				<div
 					className="pointer-events-none absolute top-2 z-10 w-[180px] max-w-[calc(100%-8px)] rounded-sm border border-border bg-surface px-2.5 py-1.5 text-xs shadow-overlay"
 					style={{

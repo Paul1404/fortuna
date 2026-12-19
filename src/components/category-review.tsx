@@ -36,7 +36,7 @@ type Row = Review["certain"][number];
 const NEW_CATEGORY = "__new__";
 
 const SOURCE_LABELS: Record<string, string> = {
-	rule: "Deine Regel",
+	rule: "Ihre Regel",
 	merchant_default: "Hinterlegt",
 	recurring: "Wiederkehrend",
 	history: "Wie bisher",
@@ -53,7 +53,7 @@ export function CategoryReviewDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
 				title="Buchungen zuordnen"
-				description="Was auf deinen Regeln, Händlern oder deinem bisherigen Verhalten beruht, ist schon ausgewählt — gespeichert wird erst beim Bestätigen."
+				description="Die Zuordnung wird erst beim Bestätigen gespeichert."
 				className="max-w-4xl"
 			>
 				{open ? <ReviewBody onDone={() => onOpenChange(false)} /> : null}
@@ -250,7 +250,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 					await invalidate();
 					toast.success(
 						result.remembered > 0
-							? `${result.updated} ${result.updated === 1 ? "Buchung" : "Buchungen"} zugeordnet · ${result.remembered} Händler gemerkt`
+							? `${result.updated} ${result.updated === 1 ? "Buchung" : "Buchungen"} zugeordnet, ${result.remembered} Händler gemerkt`
 							: `${result.updated} ${result.updated === 1 ? "Buchung" : "Buchungen"} zugeordnet`,
 					);
 					if (closeAfter) onDone();
@@ -301,20 +301,20 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 		[
 			{
 				key: "certain",
-				title: "Schon entschieden",
-				hint: "Beruht auf deinen Regeln, deinen Händlern oder darauf, wie du diesen Händler bisher immer zugeordnet hast.",
+				title: "Vorausgewählt",
+				hint: "Diese Vorschläge folgen Ihren Regeln oder bisherigen Zuordnungen.",
 				rows: review.certain,
 			},
 			{
 				key: "uncertain",
 				title: "Bitte prüfen",
-				hint: "Ein Vorschlag, aber kein eindeutiger: Hier hast du in der Vergangenheit unterschiedlich zugeordnet.",
+				hint: "Sie haben diesen Händlern bisher unterschiedliche Kategorien zugeordnet.",
 				rows: review.uncertain,
 			},
 			{
 				key: "unknown",
 				title: "Selbst entscheiden",
-				hint: "Hier gibt es nichts, woran Fortuna sich orientieren könnte. Ohne Auswahl bleibt die Buchung ohne Kategorie.",
+				hint: "Für diese Buchungen fehlt eine eindeutige Zuordnung.",
 				rows: review.unknown,
 			},
 		];
@@ -323,7 +323,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 		return (
 			<div className="space-y-4 py-4 text-center">
 				<p className="text-sm text-text-secondary">
-					Alles zugeordnet — hier gibt es gerade nichts zu tun.
+					Alle Buchungen sind zugeordnet.
 				</p>
 				<Button variant="outline" className="max-sm:h-11" onClick={onDone}>
 					Schließen
@@ -449,7 +449,9 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 										})
 									}
 								>
-									Alle an/ab
+									{section.rows.every((row) => picks[row.id])
+										? "Auswahl aufheben"
+										: "Alle auswählen"}
 								</Button>
 							) : null}
 						</div>
@@ -465,7 +467,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 							>
 								<Sparkles />
 								{consult.isPending
-									? "Hr. Körner sieht sich das an …"
+									? "Wird geprüft …"
 									: "Mit Hr. Körner durchgehen"}
 							</Button>
 						) : null}
@@ -548,17 +550,14 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 			)}
 			{review.remaining > 0 ? (
 				<p className="text-xs text-text-muted">
-					Weitere {review.remaining} Buchungen ohne Kategorie stehen noch an —
-					sie rücken nach dem Bestätigen nach.
+					Nach dem Bestätigen folgen weitere Buchungen ({review.remaining}).
 				</p>
 			) : null}
 			{/* Sticky, so confirming everything never means scrolling past
 			    every merchant first. */}
 			<div className="sticky -bottom-5 z-10 -mx-5 -mb-5 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-5 py-3 max-sm:-bottom-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 				<p className="text-xs text-text-secondary max-sm:w-full">
-					{total === 0
-						? "Nichts ausgewählt — es wird nichts geändert."
-						: "Nicht Ausgewähltes bleibt, wie es ist."}
+					{total === 0 ? "Keine Auswahl" : "Nur die Auswahl wird gespeichert."}
 				</p>
 				<div className="flex gap-2 max-sm:w-full">
 					<Button variant="outline" className="max-sm:h-11" onClick={onDone}>
@@ -571,7 +570,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 					>
 						{applyingKey === "__all__"
 							? "Wird gespeichert …"
-							: `Alle bestätigen (${total})`}
+							: `Bestätigen (${total})`}
 					</Button>
 				</div>
 			</div>
@@ -630,7 +629,7 @@ function MerchantCard({
 	const guess = merchant.rows.map((row) => guesses[row.id]).find(Boolean);
 
 	return (
-		<li className="space-y-3 rounded-md border border-border p-3">
+		<li className="space-y-3 wrap-anywhere rounded-md border border-border p-3">
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
 					<p className="break-words text-sm font-medium text-text">
@@ -638,7 +637,7 @@ function MerchantCard({
 					</p>
 					<p className="text-xs text-text-muted">
 						{single
-							? `${f.date(first.bookingDate)}${first.accountName ? ` · ${first.accountName}` : ""}`
+							? `${f.date(first.bookingDate)}${first.accountName ? `, ${first.accountName}` : ""}`
 							: `${merchant.rows.length} Buchungen`}
 					</p>
 				</div>
@@ -664,7 +663,7 @@ function MerchantCard({
 				<p className="flex flex-wrap items-center gap-2 text-xs">
 					<Badge variant="info">Vermutung</Badge>
 					<span className="text-text-secondary">
-						{guess} — Hr. Körner kennt nur den Namen, nicht die Buchung.
+						{guess} (nur anhand des Namens)
 					</span>
 				</p>
 			) : null}
@@ -687,7 +686,7 @@ function MerchantCard({
 			)}
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				{canRemember ? (
-					<label className="flex min-h-9 items-center gap-2 text-xs text-text-secondary">
+					<label className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 text-xs text-text-secondary">
 						<input
 							type="checkbox"
 							className="size-4 accent-brand"
@@ -709,7 +708,7 @@ function MerchantCard({
 						type="button"
 						aria-expanded={expanded}
 						onClick={onToggle}
-						className="inline-flex min-h-9 items-center gap-1 text-xs text-brand hover:underline"
+						className="inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1 text-xs text-brand hover:underline"
 					>
 						{expanded ? "Einzeln ausblenden" : "Einzeln ansehen"}
 						<ChevronDown
@@ -732,7 +731,7 @@ function MerchantCard({
 								<p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
 									<span className="text-text-secondary">
 										{f.date(row.bookingDate)}
-										{row.accountName ? ` · ${row.accountName}` : ""}
+										{row.accountName ? `, ${row.accountName}` : ""}
 									</span>
 									<Money
 										amountMinor={row.amountMinor}
@@ -798,9 +797,7 @@ function KoernerPanel({
 					disabled={pending}
 					onClick={onContinue}
 				>
-					{pending
-						? "Hr. Körner sieht sich das an …"
-						: `Weitermachen — noch ${koerner.open} offen`}
+					{pending ? "Wird geprüft …" : `Weiter (${koerner.open} offen)`}
 				</Button>
 			) : null}
 			{koerner.proposals.length ? (
@@ -816,7 +813,7 @@ function KoernerPanel({
 								<span className="text-text-muted">
 									für {proposal.forRows.length}{" "}
 									{proposal.forRows.length === 1 ? "Buchung" : "Buchungen"}
-									{proposal.reason ? ` · ${proposal.reason}` : ""}
+									{proposal.reason ? `, ${proposal.reason}` : ""}
 								</span>
 							</p>
 							<div className="flex gap-1">

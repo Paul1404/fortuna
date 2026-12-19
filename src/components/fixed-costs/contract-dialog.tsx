@@ -3,8 +3,13 @@ import { Paperclip } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import {
+	AmountInput,
+	Input,
+	NativeSelect,
+	Textarea,
+} from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import {
 	amount,
@@ -52,6 +57,7 @@ export type ContractRow = Awaited<
 
 /** Defaults for a new contract taken from the item it is created for. */
 export type ContractPreset = {
+	currency?: string;
 	name?: string;
 	costMinor?: number | null;
 	frequency?: string | null;
@@ -188,15 +194,16 @@ export function ContractDialog({
 	);
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent
-				title={value ? "Vertrag bearbeiten" : "Vertrag anlegen"}
-				description="Je vollständiger die Angaben und Dokumente, desto zuverlässiger kann Herr Körner damit arbeiten."
-			>
+			<DialogContent title={value ? "Vertrag bearbeiten" : "Vertrag anlegen"}>
 				<form
-					className="grid gap-3 sm:grid-cols-2"
+					id="contract-dialog-form"
+					className="grid grid-cols-1 gap-3 sm:grid-cols-2"
 					onSubmit={(event) => {
 						event.preventDefault();
 						const form = new FormData(event.currentTarget);
+						const costMinor = amount(form, "cost");
+						if (str(form, "cost") && costMinor === null)
+							return toast.error("Bitte geben Sie einen gültigen Betrag ein.");
 						const input = {
 							name: str(form, "name"),
 							provider: optStr(form, "provider"),
@@ -211,7 +218,7 @@ export function ContractDialog({
 								| "mobility"
 								| "other",
 							status: str(form, "status") as "active" | "cancelled" | "ended",
-							costMinor: amount(form, "cost"),
+							costMinor,
 							currency: str(form, "currency"),
 							frequency: (optStr(form, "frequency") ?? null) as
 								| "weekly"
@@ -289,10 +296,9 @@ export function ContractDialog({
 						/>
 					</Field>
 					<Field label="Kosten" htmlFor="contract-cost">
-						<Input
+						<AmountInput
 							id="contract-cost"
 							name="cost"
-							inputMode="decimal"
 							defaultValue={toAmountInput(
 								value ? value.costMinor : preset?.costMinor,
 							)}
@@ -302,7 +308,9 @@ export function ContractDialog({
 						<NativeSelect
 							id="contract-currency"
 							name="currency"
-							defaultValue={value?.currency ?? defaultCurrency}
+							defaultValue={
+								value?.currency ?? preset?.currency ?? defaultCurrency
+							}
 						>
 							{CURRENCIES.map((code) => (
 								<option key={code}>{code}</option>
@@ -351,7 +359,7 @@ export function ContractDialog({
 							defaultValue={value?.renewalDate ?? ""}
 						/>
 					</Field>
-					<Field label="Gekündigt zum" htmlFor="contract-cancellation">
+					<Field label="Gekündigt am" htmlFor="contract-cancellation">
 						<Input
 							id="contract-cancellation"
 							name="cancellationDate"
@@ -408,7 +416,7 @@ export function ContractDialog({
 						<span className="min-w-0">
 							Wird über das Gehalt bezahlt (Entgeltumwandlung)
 							<span className="block text-xs text-text-muted">
-								Der Arbeitgeber zahlt; es geht nichts vom Konto ab.
+								Der Arbeitgeber zahlt direkt aus dem Bruttogehalt.
 							</span>
 						</span>
 					</label>
@@ -423,13 +431,19 @@ export function ContractDialog({
 							defaultValue={value?.notes ?? ""}
 						/>
 					</Field>
-					<div className="flex justify-end gap-2 sm:col-span-2">
-						<Button type="button" variant="ghost" onClick={onClose}>
-							Abbrechen
-						</Button>
-						<Button type="submit">Speichern</Button>
-					</div>
 				</form>
+				<DialogFooter>
+					<Button type="button" variant="ghost" onClick={onClose}>
+						Abbrechen
+					</Button>
+					<Button
+						type="submit"
+						form="contract-dialog-form"
+						disabled={create.isPending || update.isPending}
+					>
+						Speichern
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

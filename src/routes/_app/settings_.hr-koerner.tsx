@@ -87,8 +87,7 @@ function KoernerSettings() {
 	return (
 		<div className="space-y-5">
 			<PageHeader
-				title="Hr. Körner: Finanzregeln"
-				subtitle="Nur ausdrücklich gespeicherte Ziele und Grenzen gelten als Ihre Vorgaben."
+				title="Einstellungen"
 				actions={
 					<Button asChild variant="outline">
 						<Link to="/hr-koerner">Zu den Beobachtungen</Link>
@@ -219,7 +218,7 @@ function GoalsCard({
 						<Field
 							label="Mindestreserve"
 							htmlFor="k-reserve"
-							hint="Es gilt der größere Betrag: Monatsausgaben oder Mindestreserve."
+							hint="Es gilt der höhere Betrag aus Monatsausgaben für den gewählten Zeitraum und Mindestreserve."
 						>
 							<AmountInput
 								id="k-reserve"
@@ -303,11 +302,20 @@ function AlertsCard({ profile }: { profile: Profile }) {
 							toast.error("Bitte einen gültigen Geldbetrag eingeben");
 							return;
 						}
+						const multiplier = Number(
+							str(form, "multiplier").replace(",", ".") || "2.5",
+						);
+						if (
+							!Number.isFinite(multiplier) ||
+							multiplier < 1.1 ||
+							multiplier > 10
+						) {
+							toast.error("Bitte einen Faktor zwischen 1,1 und 10 eingeben");
+							return;
+						}
 						save.mutate({
 							largePurchaseThresholdMinor: amount(form, "purchase"),
-							unusualSpendMultiplierBps: Math.round(
-								(num(form, "multiplier") ?? 2.5) * 10000,
-							),
+							unusualSpendMultiplierBps: Math.round(multiplier * 10000),
 							alertSensitivity: (form.get("sensitivity") ?? "balanced") as
 								| "quiet"
 								| "balanced"
@@ -338,11 +346,11 @@ function AlertsCard({ profile }: { profile: Profile }) {
 							<Input
 								id="k-multiplier"
 								name="multiplier"
-								type="number"
-								min="1.1"
-								max="10"
-								step="0.1"
-								defaultValue={profile.unusualSpendMultiplierBps / 10000}
+								inputMode="decimal"
+								pattern="[0-9]+([,.][0-9]{1,4})?"
+								defaultValue={String(
+									profile.unusualSpendMultiplierBps / 10000,
+								).replace(".", ",")}
 							/>
 						</Field>
 						<Field label="Zusätzliche Analysen" htmlFor="k-sensitivity">
@@ -352,9 +360,7 @@ function AlertsCard({ profile }: { profile: Profile }) {
 								defaultValue={profile.alertSensitivity}
 							>
 								<option value="quiet">Nur Liquiditätsprobleme</option>
-								<option value="balanced">
-									Auch Preisänderungen und Trends
-								</option>
+								<option value="balanced">Preise und Trends</option>
 								<option value="detailed">Auch Ausgaben und Abos</option>
 							</NativeSelect>
 						</Field>
@@ -363,13 +369,13 @@ function AlertsCard({ profile }: { profile: Profile }) {
 						<p className="mb-2 text-sm font-medium">
 							Kategorien aus der Ausgabenprüfung ausnehmen
 						</p>
-						<div className="grid max-h-40 gap-1 overflow-y-auto sm:grid-cols-2">
+						<div className="grid max-h-[calc(8.75rem+2px)] gap-1 overflow-y-auto rounded-control border border-border px-2 sm:grid-cols-2">
 							{categories
 								.filter((row) => row.kind === "expense")
 								.map((row) => (
 									<label
 										key={row.id}
-										className="flex items-center gap-2 text-sm"
+										className="flex items-center gap-2 text-sm wrap-anywhere pointer-coarse:min-h-11"
 									>
 										<input
 											type="checkbox"
@@ -384,7 +390,7 @@ function AlertsCard({ profile }: { profile: Profile }) {
 								))}
 						</div>
 					</div>
-					<label className="flex items-center gap-2 text-sm">
+					<label className="flex items-center gap-2 text-sm wrap-anywhere pointer-coarse:min-h-11">
 						<input
 							type="checkbox"
 							name="weeklyReport"

@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -158,7 +158,7 @@ export function ConnectionsPanel({
 				setScalableDevicePrompt(null);
 				await invalidate();
 				toast.success(
-					"Scalable-Zugang entfernt. Letzte Depotwerte bleiben sichtbar, bis du erneut verbindest.",
+					"Scalable getrennt. Die letzten Depotwerte bleiben sichtbar.",
 				);
 			},
 			onError: reportError,
@@ -263,6 +263,12 @@ export function ConnectionsPanel({
 			onError: reportError,
 		}),
 	);
+	const reconnect = useMutation(
+		orpc.connections.reconnect.mutationOptions({
+			onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
+			onError: reportError,
+		}),
+	);
 	const connectRemise = useMutation(
 		orpc.remise.connect.mutationOptions({
 			onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
@@ -343,8 +349,8 @@ export function ConnectionsPanel({
 		<div className="space-y-5">
 			<PageHeader
 				level={2}
-				title="Verbindungen"
-				subtitle="Bankkonten werden automatisch abgeglichen, solange du angemeldet bist."
+				title="Bankverbindungen"
+				subtitle="Fortuna prüft beim Öffnen, welche Konten einen Abgleich benötigen."
 				actions={
 					enableBankingCredential.configured ? (
 						<Button onClick={() => setEnableBankingOpen(true)}>
@@ -353,15 +359,15 @@ export function ConnectionsPanel({
 					) : null
 				}
 			/>
-			<h2 className="font-display text-lg text-text">Bankverbindungen</h2>
+
 			<Card>
 				{connections.length === 0 ? (
 					<EmptyState
-						title="Keine Verbindungen"
+						title="Noch keine Bank verbunden"
 						description={
 							enableBankingCredential.configured
-								? "Verbinde eine Bank, um Konten und Transaktionen automatisch abzugleichen."
-								: "Hinterlege unten den Enable-Banking-Schlüssel, um Banken zu verbinden. Der CSV-Import bleibt vollständig verfügbar."
+								? "Nach der Freigabe ruft Fortuna Kontostände und Buchungen ab."
+								: "Für den Bankabgleich zuerst den Schlüssel unter Enable Banking hinterlegen. Der CSV-Import funktioniert auch ohne Schlüssel."
 						}
 					/>
 				) : (
@@ -405,6 +411,7 @@ export function ConnectionsPanel({
 										) : null}
 										{c.provider === "enable-banking" &&
 										!c.canSync &&
+										!c.canReconnect &&
 										c.status !== "disconnected" ? (
 											<span className="block text-[11px] text-text-muted">
 												Freigabe in Fortuna noch offen. Bankanmeldung beenden
@@ -424,7 +431,7 @@ export function ConnectionsPanel({
 									<TableCell label="Status">
 										<Badge
 											variant={
-												c.status === "active"
+												c.status === "active" && !c.canReconnect
 													? "positive"
 													: c.status === "error"
 														? "negative"
@@ -437,7 +444,7 @@ export function ConnectionsPanel({
 												expired: "Abgelaufen",
 												error: "Fehler",
 												disconnected: "Getrennt",
-											}[c.status] ?? c.status}
+											}[c.canReconnect ? "expired" : c.status] ?? c.status}
 										</Badge>
 									</TableCell>
 									<TableCell
@@ -457,6 +464,23 @@ export function ConnectionsPanel({
 									</TableCell>
 									<TableCell className="text-right">
 										<div className="flex flex-wrap justify-end gap-1">
+											{c.canReconnect ? (
+												<Button
+													size="sm"
+													disabled={
+														reconnect.isPending ||
+														disconnect.isPending ||
+														removeConnection.isPending ||
+														Boolean(
+															c.automaticRetryAt && c.automaticRetryAt > now,
+														)
+													}
+													onClick={() => reconnect.mutate({ id: c.id })}
+												>
+													<RefreshCw />
+													Erneut verbinden
+												</Button>
+											) : null}
 											{c.canSync &&
 											!(
 												c.status === "active" &&
@@ -482,7 +506,7 @@ export function ConnectionsPanel({
 													variant="ghost"
 													size="sm"
 													className="text-text-muted"
-													disabled={disconnect.isPending}
+													disabled={disconnect.isPending || reconnect.isPending}
 													onClick={() => {
 														if (
 															confirm(
@@ -501,7 +525,9 @@ export function ConnectionsPanel({
 												variant="ghost"
 												size="sm"
 												className="text-text-muted"
-												disabled={removeConnection.isPending}
+												disabled={
+													removeConnection.isPending || reconnect.isPending
+												}
 												onClick={() => {
 													if (
 														confirm(
@@ -560,13 +586,12 @@ export function ConnectionsPanel({
 				/>
 				<CardBody className="space-y-3 text-sm">
 					<p className="text-text-secondary">
-						Aktiviere bei Scalable im Web unter Profil → Sicherheit zunächst
-						„Agentic Investing“. Verbinde dann per Gerätecode. Fortuna speichert
-						die Verbindung und den Signierschlüssel verschlüsselt und ruft nur
-						Depot, Guthaben und Transaktionen ab. Die Freigabe bei Scalable ist
-						nicht auf Lesen beschränkt; gelesen wird mit einer eigenen,
-						schreibgeschützten Anmeldung. Orders führt Fortuna nur mit der
-						separaten Handelsfreigabe aus und nur auf Ihre Bestätigung.
+						Bei Scalable im Web unter Profil und Sicherheit „Agentic Investing“
+						aktivieren, dann per Gerätecode verbinden. Die Freigabe umfasst auch
+						den Handel. Fortuna speichert Zugang und Signierschlüssel
+						verschlüsselt und liest mit dieser Anmeldung nur Depot, Guthaben und
+						Transaktionen. Jede Order erfordert eine separate Handelsfreigabe
+						und Ihre Bestätigung.
 					</p>
 					<div className="flex flex-wrap gap-2">
 						<Button
@@ -601,7 +626,7 @@ export function ConnectionsPanel({
 								onClick={() => {
 									if (
 										confirm(
-											"Scalable trennen? Die gespeicherte Verbindung wird entfernt; abgerufene Depotwerte bleiben erhalten. Die Freigabe selbst widerrufst du bei Scalable.",
+											"Scalable trennen? Die gespeicherte Verbindung wird entfernt; abgerufene Depotwerte bleiben erhalten. Die Freigabe lässt sich bei Scalable widerrufen.",
 										)
 									)
 										disconnectHosted.mutate(undefined);
@@ -611,22 +636,26 @@ export function ConnectionsPanel({
 							</Button>
 						) : null}
 					</div>
-					<p className={"text-text-muted"}>
-						Letzter Abgleich:{" "}
-						{hostedStatus.lastSyncAt || scalableStatus.lastSyncAt
-							? f.dateTime(hostedStatus.lastSyncAt ?? scalableStatus.lastSyncAt)
-							: "nie"}
-						{" · Bewertung: "}
-						{scalableStatus.valuationAt
-							? f.dateTime(scalableStatus.valuationAt)
-							: "noch nicht vorhanden"}
-						{scalableStatus.stale
-							? " · letzter verfügbarer Stand"
-							: " · aktuell"}
-					</p>
-					<p className="text-xs text-text-muted">
-						Depotwert, Guthaben und Positionen stehen unter Konten → Depots.
-					</p>
+					{hostedStatus.lastSyncAt ||
+					scalableStatus.lastSyncAt ||
+					scalableStatus.valuationAt ? (
+						<div className="text-xs text-text-muted">
+							{hostedStatus.lastSyncAt || scalableStatus.lastSyncAt ? (
+								<p>
+									Letzter Abgleich:{" "}
+									{f.dateTime(
+										hostedStatus.lastSyncAt ?? scalableStatus.lastSyncAt,
+									)}
+								</p>
+							) : null}
+							{scalableStatus.valuationAt ? (
+								<p>
+									Bewertung: {f.dateTime(scalableStatus.valuationAt)}
+									{scalableStatus.stale ? " (letzter verfügbarer Stand)" : null}
+								</p>
+							) : null}
+						</div>
+					) : null}
 					{hostedStatus.configured ? <TradingAccessSection /> : null}
 					{scalableStatus.accounts.map((source) => (
 						<div
@@ -634,12 +663,14 @@ export function ConnectionsPanel({
 							className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-2"
 						>
 							<div>
-								<span className="font-medium">{source.label}</span>
+								<span className="font-medium wrap-anywhere">
+									{source.label}
+								</span>
 								<span className="block text-xs text-text-muted">
 									{source.method === "cli"
-										? "aktueller Depotstand"
+										? "Depotabgleich"
 										: "früherer CSV-Import"}{" "}
-									· {SOURCE_STATUS_LABELS[source.status] ?? "—"}
+									({SOURCE_STATUS_LABELS[source.status] ?? "—"})
 								</span>
 							</div>
 							<Field
@@ -688,11 +719,11 @@ export function ConnectionsPanel({
 			>
 				<DialogContent
 					title="Scalable freigeben"
-					description="Öffne die Scalable-Anmeldeseite und bestätige diesen Gerätecode selbst."
+					description="Den Gerätecode auf der Scalable-Anmeldeseite bestätigen."
 				>
 					<p className="text-sm text-text-secondary">
-						Fortuna sieht weder dein Passwort noch deinen 2FA-Code. Die Freigabe
-						läuft ungefähr zehn Minuten.
+						Fortuna erhält weder Passwort noch 2FA-Code. Die Freigabe läuft
+						ungefähr zehn Minuten.
 					</p>
 					<p className="rounded-md border border-border bg-surface-sunken p-3 font-mono text-lg tracking-widest">
 						{scalableDevicePrompt?.code}
@@ -778,10 +809,9 @@ export function ConnectionsPanel({
 							/>
 						</Field>
 						<p className="text-xs text-text-muted sm:col-span-2">
-							Das Token kommt aus Kataster unter Einstellungen. Fortuna prüft es
-							sofort und speichert es verschlüsselt. Kosten, Abrechnung und
-							Marge stehen gleich darunter; sie bleiben eine separate
-							Betriebsübersicht und verändern dein Nettovermögen nicht.
+							Das Token ist in den Kataster-Einstellungen verfügbar. Fortuna
+							prüft und speichert es verschlüsselt. Die Betriebsübersicht zählt
+							nicht zum Nettovermögen.
 						</p>
 						<div className="flex flex-wrap justify-between gap-2 sm:col-span-2">
 							<div className="flex gap-2">
@@ -819,13 +849,9 @@ export function ConnectionsPanel({
 					/>
 					<CardBody className="space-y-3">
 						<p className="text-sm text-text-secondary">
-							PayPal meldet über die Bankschnittstelle nur abgehende Zahlungen,
-							nie die Aufladung. Der „PayPal“-Abgang auf deinem Girokonto und
-							PayPals Zahlung an den Händler sind deshalb dasselbe Geld — einmal
-							als „PayPal“, einmal mit dem echten Händler. Fortuna erkennt die
-							Paare und bucht die Bankseite als Aufladung um; gezählt wird nur
-							noch die Zahlung an den Händler. Beim Abgleich läuft das
-							automatisch mit.
+							Beim Abgleich ordnet Fortuna die Abbuchung vom Girokonto der
+							passenden PayPal-Zahlung zu. Nur die Zahlung an den Händler zählt
+							als Ausgabe.
 						</p>
 						<div>
 							<Button
@@ -912,7 +938,7 @@ export function ConnectionsPanel({
 			<Card>
 				<CardHeader
 					title="Enable Banking"
-					subtitle="Anwendungs-ID und privater RSA-Schlüssel für den Kontoinformationszugriff"
+					subtitle="Anwendungs-ID und privater RSA-Schlüssel für den Bankabgleich"
 					action={
 						<Badge
 							variant={
@@ -930,13 +956,13 @@ export function ConnectionsPanel({
 						<div className="rounded-md border border-border bg-surface-sunken p-3 text-xs text-text-secondary">
 							<p>
 								Anwendungs-ID:{" "}
-								<code className="font-mono text-text">
+								<code className="font-mono text-text wrap-anywhere">
 									{enableBankingCredential.applicationId}
 								</code>
 							</p>
 							<p className="mt-1">
 								Schlüsselfingerabdruck:{" "}
-								<code className="font-mono text-text">
+								<code className="font-mono text-text wrap-anywhere">
 									{enableBankingCredential.keyFingerprint?.slice(0, 16)}…
 								</code>
 							</p>
@@ -1000,7 +1026,7 @@ export function ConnectionsPanel({
 								id="eb-app-id"
 								name="applicationId"
 								defaultValue={enableBankingCredential.applicationId ?? ""}
-								placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+								placeholder="Anwendungs-ID einfügen"
 								required
 								className="font-mono"
 							/>
@@ -1062,7 +1088,7 @@ export function ConnectionsPanel({
 			<Dialog open={enableBankingOpen} onOpenChange={setEnableBankingOpen}>
 				<DialogContent
 					title="Bank über Enable Banking verbinden"
-					description="Du wirst zur Bank weitergeleitet und kehrst danach automatisch zu Fortuna zurück."
+					description="Nach der Freigabe bei der Bank öffnet sich Fortuna wieder."
 				>
 					<form
 						onSubmit={(event) => {
@@ -1083,7 +1109,7 @@ export function ConnectionsPanel({
 						<Field
 							label="Institut"
 							htmlFor="eb-institution"
-							hint="Nicht nur deutsche: PayPal etwa ist in Luxemburg zugelassen."
+							hint="Auch ausländische Institute sind verfügbar, etwa PayPal in Luxemburg."
 						>
 							<NativeSelect
 								id="eb-institution"
@@ -1109,7 +1135,7 @@ export function ConnectionsPanel({
 								))}
 							</NativeSelect>
 						</Field>
-						<div className="flex justify-end gap-2">
+						<DialogFooter>
 							<Button
 								type="button"
 								variant="ghost"
@@ -1125,7 +1151,7 @@ export function ConnectionsPanel({
 							>
 								Weiter zur Bank
 							</Button>
-						</div>
+						</DialogFooter>
 					</form>
 				</DialogContent>
 			</Dialog>

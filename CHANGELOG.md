@@ -3,6 +3,20 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.68.1 - 2026-12-19
+
+- Auf schmalen Bildschirmen bleiben Beträge, Tabellen und Formularaktionen lesbar. Die Suche und das Menü lassen sich auch mit der Tastatur bedienen.
+- Beim Wechsel des Zeitraums im Zahlungsfluss bleibt das Diagramm bedienbar, auch wenn ein zuvor ausgewählter Monat entfällt.
+- Forderungen und Sparmissionen zeigen beim Anlegen die gewählte Währung. Die Aufteilung der Sachwerte bezieht sich nur auf die Sachwerte.
+
+## 0.68.0 - 2026-12-19
+
+- Das Dashboard zeigt Vermögen und Schulden mit dem Monatsvergleich sowie den Verlauf des Nettovermögens. Unter „Vermögen“ stehen die Kennzahlen und die Aufteilung nach Anlageklassen direkt beim Verlauf. Auch kleine Positionen sind im Flussdiagramm beschriftet.
+
+## 0.67.1 - 2026-12-19
+
+- Mit „Erneut verbinden“ öffnen Sie bei einer abgelaufenen Bankfreigabe direkt die Anmeldung Ihrer Bank. Konten und bisherige Umsätze bleiben erhalten. Nach einem Abbruch können Sie es an derselben Stelle erneut versuchen.
+
 ## 0.67.0 - 2026-12-19
 
 - Hr. Körner ordnet neue und bisher offene Buchungen automatisch zu. Nach Ihren Regeln und bisherigen Entscheidungen nutzt er bei bestehender Verbindung die KI. Unklare Fälle bleiben unter Umsätze offen.

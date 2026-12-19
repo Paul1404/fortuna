@@ -8,7 +8,7 @@ import { LineChart } from "@/components/charts/line-chart";
 import { Sankey } from "@/components/charts/sankey";
 import { NetWorthProgress } from "@/components/net-worth-progress";
 import { PageHeader } from "@/components/page-header";
-import { StatRow, StatTile } from "@/components/stat-tile";
+import { StatTile } from "@/components/stat-tile";
 import { TickingMoney } from "@/components/ticking-money";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -52,11 +52,7 @@ const DEFAULT_VIEW: HistoryView = {
 	months: 24,
 	mode: "totals",
 };
-// Six KPIs one under another filled two phone screens before the chart; two
-// columns keep them on one, with figures that shrink to fit the column.
-const KPI_ROW =
-	"xl:grid-cols-6 max-[429px]:grid-cols-2 max-[429px]:[&>*]:px-3 max-[429px]:[&>*:nth-child(odd)]:border-r max-[429px]:[&>*:nth-child(odd)]:border-border";
-const KPI_FIGURE = "text-[clamp(1rem,4.4vw,1.375rem)]";
+const KPI_FIGURE = "text-[clamp(0.9375rem,4.2vw,1.375rem)]";
 // The key Rückblick saved its views under, so they survive the merge.
 const VIEWS_KEY = "fortuna-recap-views-v1";
 
@@ -127,6 +123,7 @@ function WealthPage() {
 	const { data: pulse } = useMarketPulse();
 	const f = useFormat();
 	const yearAgo = dashboard.history[0];
+	const month = dashboard.deltas.find((period) => period.label === "1 Monat");
 	const setView = (patch: Partial<HistoryView>) =>
 		navigate({ search: { ...search, ...view, ...patch } });
 
@@ -152,29 +149,80 @@ function WealthPage() {
 					</Link>
 				</p>
 			) : null}
-			<StatRow className={KPI_ROW}>
+			<div className="surface grid grid-cols-2 overflow-hidden bg-border gap-px md:grid-cols-4 [&>div]:bg-surface [&>div]:gap-1 max-sm:[&>div]:px-2.5 max-sm:[&>div]:py-3 max-sm:[&>div>p:first-child]:tracking-normal">
 				<StatTile
 					label="Nettovermögen"
 					value={
 						<TickingMoney
 							amountMinor={indicativeNetWorth(nw.netWorthMinor, pulse)}
 							readingKey={pulse?.checkedAt}
-							className={KPI_FIGURE}
+							className="text-[clamp(1rem,4.6vw,1.625rem)]"
 						/>
 					}
 					detail={
-						dashboard.change.yearMinor === null ? (
+						!yearAgo ||
+						dashboard.change.yearMinor === null ||
+						(!yearAgo.totalAssetsMinor && !yearAgo.totalLiabilitiesMinor) ? (
 							<span className="text-text-muted">Noch kein Vergleichswert</span>
 						) : (
-							<Delta
-								amountMinor={dashboard.change.yearMinor}
-								pct={
-									yearAgo
-										? percentChange(yearAgo.netWorthMinor, nw.netWorthMinor)
-										: null
-								}
-							/>
+							<span className="text-text-muted">
+								Seit {f.date(yearAgo.date, "month")}{" "}
+								<Delta
+									amountMinor={dashboard.change.yearMinor}
+									pct={
+										yearAgo
+											? percentChange(yearAgo.netWorthMinor, nw.netWorthMinor)
+											: null
+									}
+								/>
+							</span>
 						)
+					}
+				/>
+				<StatTile
+					label="Gesamtvermögen"
+					value={
+						<Money
+							amountMinor={nw.totalAssetsMinor}
+							className={KPI_FIGURE}
+							animate
+						/>
+					}
+					detail={
+						month?.assetsMinor != null ? (
+							<span className="text-text-muted">
+								1 Monat <Delta amountMinor={month.assetsMinor} />
+							</span>
+						) : null
+					}
+				/>
+				<StatTile
+					label="Schulden"
+					value={
+						<Money
+							amountMinor={-nw.totalLiabilitiesMinor}
+							tone={nw.totalLiabilitiesMinor > 0 ? "negative" : "default"}
+							className={KPI_FIGURE}
+							animate
+						/>
+					}
+					detail={
+						<span className="text-text-muted">
+							{nw.totalAssetsMinor > 0
+								? f
+										.percent(
+											(nw.totalLiabilitiesMinor / nw.totalAssetsMinor) * 100,
+										)
+										.replace("+", "")
+								: "—"}{" "}
+							Schuldenquote
+						</span>
+					}
+				/>
+				<StatTile
+					label="Liquide Mittel"
+					value={
+						<Money amountMinor={nw.cashMinor} className={KPI_FIGURE} animate />
 					}
 				/>
 				<StatTile
@@ -238,33 +286,11 @@ function WealthPage() {
 					}
 					detail={<span className="text-text-muted">noch einzuziehen</span>}
 				/>
-				<StatTile
-					label="Schulden"
-					value={
-						<Money
-							amountMinor={-nw.totalLiabilitiesMinor}
-							tone={nw.totalLiabilitiesMinor > 0 ? "negative" : "default"}
-							className={KPI_FIGURE}
-							animate
-						/>
-					}
-					detail={
-						<span className="text-text-muted">
-							{nw.totalAssetsMinor > 0
-								? f
-										.percent(
-											(nw.totalLiabilitiesMinor / nw.totalAssetsMinor) * 100,
-										)
-										.replace("+", "")
-								: "—"}{" "}
-							Schuldenquote
-						</span>
-					}
-				/>
-			</StatRow>
+			</div>
 
 			<HistoryCard view={view} recap={recap} onChange={setView} />
 
+			<Holdings dashboard={dashboard} />
 			<NetWorthProgress
 				progress={progress}
 				onPeriod={(period) =>
@@ -279,10 +305,7 @@ function WealthPage() {
 
 			{nw.providerBreakdown.length > 0 ? (
 				<Card>
-					<CardHeader
-						title="Depot im Nettovermögen"
-						subtitle="Depot und Guthaben zählen mit; Herkunft und Alter der Bewertung bleiben sichtbar"
-					/>
+					<CardHeader title="Depot im Nettovermögen" />
 					<CardBody className="space-y-3">
 						{nw.providerBreakdown.map((source) => (
 							<div
@@ -345,8 +368,6 @@ function WealthPage() {
 					</CardBody>
 				</Card>
 			) : null}
-
-			<Holdings dashboard={dashboard} />
 		</div>
 	);
 }
@@ -390,24 +411,18 @@ function HistoryCard({
 		recap.providerHistoryGap && view.metric !== "liabilities";
 	const covered =
 		recap.coveredFrom && recap.coveredMonths > 0
-			? `seit ${f.date(recap.coveredFrom, "month")}`
+			? `Seit ${f.date(recap.coveredFrom, "month")}`
 			: null;
 
 	return (
 		<Card>
 			<CardHeader
 				title="Verlauf"
-				subtitle={
-					recap.maturity.chartReady
-						? `${label} · ${view.mode === "totals" ? "Gesamtwerte" : "Veränderung je Zeitraum"}${covered ? ` · ${covered}` : ""}`
-						: "Noch nicht genug Historie für einen belastbaren Verlauf"
-				}
+				subtitle={recap.maturity.chartReady ? covered : null}
 				action={
-					<div className="text-right">
-						<p className="label-caps">Veränderung</p>
-						{deltaUnknown ? (
-							<span className="text-sm text-text-muted">—</span>
-						) : (
+					!deltaUnknown && recap.maturity.chartReady ? (
+						<div className="text-right">
+							<p className="label-caps">Veränderung</p>
 							<Money
 								amountMinor={delta}
 								signed
@@ -420,12 +435,12 @@ function HistoryCard({
 								}
 								className="text-sm"
 							/>
-						)}
-					</div>
+						</div>
+					) : null
 				}
 			/>
 			<CardBody className="space-y-4">
-				<div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+				<div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2 min-[1340px]:grid-cols-4">
 					<NativeSelect
 						aria-label="Kennzahl"
 						value={view.metric}
@@ -477,6 +492,7 @@ function HistoryCard({
 									x: point.date,
 									y: point.valueMinor,
 								})),
+								width: 1.5,
 								area: view.mode === "totals",
 								color:
 									view.metric === "liabilities"
@@ -485,7 +501,8 @@ function HistoryCard({
 							},
 						]}
 						xLabel={(x) => f.date(x, "month")}
-						height={280}
+						zeroLine={view.mode === "change"}
+						height={235}
 					/>
 				) : (
 					<p className="py-12 text-center text-sm text-text-muted">
@@ -494,14 +511,15 @@ function HistoryCard({
 				)}
 				{deltaUnknown ? (
 					<p className="text-xs text-text-muted">
-						Das Depot zählt erst ab seinem ersten Abgleich; bis dahin gibt es
-						dafür keinen Vergleichswert.
+						Vor dem ersten Depotabgleich fehlen die Depotwerte im Verlauf.
+						Deshalb ist kein Vergleich möglich.
 					</p>
 				) : null}
 				<div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
 					{views.map((saved) => (
 						<Button
 							key={saved.name}
+							className="h-auto min-h-7 max-w-full py-1 whitespace-normal [overflow-wrap:anywhere]"
 							variant="outline"
 							size="sm"
 							onClick={() =>
@@ -553,6 +571,8 @@ function HistoryCard({
 
 function PeriodChanges({ dashboard }: { dashboard: Dashboard }) {
 	const f = useFormat();
+	if (dashboard.deltas.every((period) => period.netWorthMinor === null))
+		return null;
 	const cell = (value: number | null, weight?: "medium") =>
 		value === null ? (
 			<span className="text-text-muted">—</span>
@@ -624,12 +644,6 @@ function PeriodChanges({ dashboard }: { dashboard: Dashboard }) {
 					</tbody>
 				</table>
 			</div>
-			{dashboard.providerHistoryGap ? (
-				<p className="border-t border-border px-4 py-3 text-[13px] text-text-muted">
-					Für das Depot gibt es Vergleichswerte erst ab dem ersten Abgleich; bis
-					dahin bleiben die Zeiträume leer.
-				</p>
-			) : null}
 		</Card>
 	);
 }
@@ -652,10 +666,14 @@ function Holdings({ dashboard }: { dashboard: Dashboard }) {
 				subtitle="Alle Positionen nach Anlageklasse im Nettovermögen"
 			/>
 			<CardBody>
-				<div className="sm:hidden">
+				<div className={holdings.netWorthMinor < 0 ? "" : "min-[900px]:hidden"}>
 					<BarList items={mobile} currency={dashboard.baseCurrency} />
 				</div>
-				<div className="hidden sm:block">
+				<div
+					className={
+						holdings.netWorthMinor < 0 ? "hidden" : "hidden min-[900px]:block"
+					}
+				>
 					<Sankey
 						leaves={holdings.leaves}
 						groups={holdings.groups}

@@ -121,10 +121,12 @@ function DepotDetail() {
 						<Link to="/accounts" className="text-brand hover:underline">
 							Konten
 						</Link>
-						<span>·</span>Scalable Capital ·{" "}
-						{account.method === "cli"
-							? "automatisch abgeglichen"
-							: "manuell importiert"}
+						<span>
+							Scalable Capital,{" "}
+							{account.method === "cli"
+								? "automatisch abgeglichen"
+								: "manuell importiert"}
+						</span>
 						<Badge
 							variant={account.status === "active" ? "positive" : "warning"}
 						>
@@ -181,7 +183,6 @@ function DepotDetail() {
 							/>
 						)
 					}
-					detail="Guthaben im Depot"
 				/>
 				<StatTile
 					label="Positionen"
@@ -189,7 +190,7 @@ function DepotDetail() {
 					detail={
 						account.unvaluedPositionCount
 							? `${account.unvaluedPositionCount} ohne Geldwert`
-							: "Alle Positionen mit Geldwert"
+							: undefined
 					}
 				/>
 				<StatTile
@@ -206,7 +207,7 @@ function DepotDetail() {
 				<Card>
 					<CardHeader
 						title="Kryptowert im Depot"
-						subtitle="Ohne Einzelpositionen; im Depotwert oben bereits enthalten."
+						subtitle="Im Depotwert enthalten. Einzelpositionen liegen nicht vor."
 					/>
 					<p className="px-4 pb-4">
 						<Money
@@ -229,18 +230,15 @@ function DepotDetail() {
 				</p>
 			) : null}
 			<Card>
-				<CardHeader
-					title={`Positionen (${positions.length})`}
-					subtitle="Direkt aus dem gewählten Broker-Portfolio. Ein fehlender Preis wird nicht geschätzt."
-				/>
+				<CardHeader title="Positionen" />
 				{positions.length === 0 ? (
 					<EmptyState
 						title="Keine Positionen"
 						description="Der letzte Anbieterabgleich enthält keine Wertpapierpositionen."
 					/>
 				) : (
-					<div className="overflow-x-auto">
-						<Table>
+					<div className="max-sm:px-3 max-sm:pb-3">
+						<Table stacked>
 							<TableHeader>
 								<TableRow>
 									<TableHead>Wertpapier</TableHead>
@@ -267,7 +265,7 @@ function DepotDetail() {
 										);
 									return (
 										<TableRow key={position.id}>
-											<TableCell>
+											<TableCell label="Wertpapier">
 												<span className="font-medium">
 													{position.instrumentName}
 												</span>
@@ -282,15 +280,21 @@ function DepotDetail() {
 													</span>
 												) : null}
 											</TableCell>
-											<TableCell className="amount text-right">
+											<TableCell
+												label="Stückzahl"
+												className="text-right [&>span:last-child]:amount"
+											>
 												{f.number(position.quantity, 6)}
 											</TableCell>
-											<TableCell className="amount text-right">
+											<TableCell
+												label="Kurs"
+												className="text-right [&>span:last-child]:amount"
+											>
 												{position.price === null
 													? "—"
 													: `${f.number(position.price, 4)} ${position.currency}`}
 											</TableCell>
-											<TableCell className="text-right">
+											<TableCell label="Einstand" className="text-right">
 												{position.costBasisMinor === null ? (
 													"—"
 												) : (
@@ -316,7 +320,7 @@ function DepotDetail() {
 												currency={position.currency}
 												readingKey={pulse?.checkedAt}
 											/>
-											<TableCell>
+											<TableCell label="Bewertung">
 												<Badge>
 													{position.valueMinor === null
 														? "ohne Wert"
@@ -342,7 +346,7 @@ function DepotDetail() {
 			</Card>
 			<Card>
 				<CardHeader
-					title={`Buchungen (${data.transactionCount})`}
+					title="Buchungen"
 					subtitle="Getrennt von den Bankumsätzen geführt."
 				/>
 				{transactions.length === 0 ? (
@@ -351,8 +355,8 @@ function DepotDetail() {
 						description="Für dieses Depot liegen keine Buchungen vor."
 					/>
 				) : (
-					<div className="overflow-x-auto">
-						<Table>
+					<div className="max-sm:px-3 max-sm:pb-3">
+						<Table stacked>
 							<TableHeader>
 								<TableRow>
 									<TableHead>Zeitpunkt</TableHead>
@@ -367,14 +371,17 @@ function DepotDetail() {
 							<TableBody>
 								{transactions.map((transaction) => (
 									<TableRow key={transaction.id}>
-										<TableCell className="whitespace-nowrap text-xs">
+										<TableCell
+											label="Zeitpunkt"
+											className="whitespace-nowrap text-xs"
+										>
 											{f.dateTime(transaction.occurredAt)}
 										</TableCell>
-										<TableCell>
+										<TableCell label="Art">
 											{INVESTMENT_TRANSACTION_KIND_LABELS[transaction.kind] ??
 												"—"}
 										</TableCell>
-										<TableCell>
+										<TableCell label="Wertpapier">
 											<span className="block break-words">
 												{transaction.instrumentName ?? "—"}
 											</span>
@@ -383,12 +390,15 @@ function DepotDetail() {
 													`Referenz ···${transaction.sourceId.slice(-8)}`}
 											</span>
 										</TableCell>
-										<TableCell className="amount text-right">
+										<TableCell
+											label="Stückzahl"
+											className="text-right [&>span:last-child]:amount"
+										>
 											{transaction.quantity === null
 												? "—"
 												: f.number(transaction.quantity, 6)}
 										</TableCell>
-										<TableCell className="text-right">
+										<TableCell label="Betrag" className="text-right">
 											<Money
 												amountMinor={transaction.amountMinor}
 												currency={transaction.currency}
@@ -396,7 +406,7 @@ function DepotDetail() {
 												signed
 											/>
 										</TableCell>
-										<TableCell className="text-right">
+										<TableCell label="Gebühr / Steuer" className="text-right">
 											{transaction.feeMinor === null &&
 											transaction.taxMinor === null ? (
 												"—"
@@ -418,7 +428,7 @@ function DepotDetail() {
 												</span>
 											)}
 										</TableCell>
-										<TableCell>
+										<TableCell label="Status">
 											{investmentStatusLabel(transaction.status)}
 										</TableCell>
 									</TableRow>
@@ -493,7 +503,7 @@ function LiveValueCells({
 	);
 	return (
 		<>
-			<TableCell className="text-right">
+			<TableCell label="Wert" className="text-right">
 				{valueMinor === null ? (
 					"nicht verfügbar"
 				) : (
@@ -505,7 +515,7 @@ function LiveValueCells({
 					/>
 				)}
 			</TableCell>
-			<TableCell className="text-right">
+			<TableCell label="Gewinn" className="text-right">
 				{valueMinor !== null && costBasisMinor !== null ? (
 					<Money
 						amountMinor={shown - costBasisMinor}

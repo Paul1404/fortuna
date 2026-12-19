@@ -16,7 +16,7 @@ import { FortunaLockup } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TickingMoney } from "@/components/ticking-money";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { VersionChip } from "@/components/version-chip";
 import { inAppNotificationEligible } from "@/domain/hr-koerner-notifications";
 import { authClient } from "@/lib/auth-client";
@@ -85,13 +85,34 @@ export function Sidebar({
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setOpen(false);
+			if (
+				event.key === "Escape" &&
+				!event.defaultPrevented &&
+				!document.querySelector('[role="dialog"]')
+			) {
+				setOpen(false);
+				document
+					.querySelector<HTMLButtonElement>('[aria-controls="phone-menu"]')
+					?.focus();
+			}
 		};
 		const root = document.documentElement;
+		const desktop = window.matchMedia("(min-width: 64rem)");
+		const closeOnDesktop = () => {
+			if (desktop.matches) setOpen(false);
+		};
+		desktop.addEventListener("change", closeOnDesktop);
+		const main = document.getElementById("main-content");
+		if (main) main.inert = true;
+		document
+			.querySelector<HTMLElement>("#phone-menu a")
+			?.focus({ preventScroll: true });
 		const previous = root.style.overflow;
 		root.style.overflow = "hidden";
 		document.addEventListener("keydown", onKey);
 		return () => {
+			desktop.removeEventListener("change", closeOnDesktop);
+			if (main) main.inert = false;
 			root.style.overflow = previous;
 			document.removeEventListener("keydown", onKey);
 		};
@@ -107,7 +128,7 @@ export function Sidebar({
 	const nav = (
 		<nav
 			aria-label="Hauptnavigation"
-			className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4"
+			className="flex flex-1 flex-col gap-5 lg:overflow-y-auto px-3 py-4"
 		>
 			{visibleNavGroups(settings?.hiddenNavItems ?? []).map((group) => (
 				<div key={group.label ?? "top"}>
@@ -118,9 +139,7 @@ export function Sidebar({
 					) : null}
 					<ul className="space-y-0.5">
 						{group.items.map(({ href, label, icon: Icon, exact }) => {
-							const active = exact
-								? pathname === href
-								: pathname === href || pathname.startsWith(`${href}/`);
+							const active = isActive(pathname, href, Boolean(exact));
 							return (
 								<li key={href}>
 									<Link
@@ -128,7 +147,7 @@ export function Sidebar({
 										onClick={() => setOpen(false)}
 										aria-current={active ? "page" : undefined}
 										className={cn(
-											"relative flex items-center gap-2.5 rounded-md border-l-2 border-transparent px-2 py-1.5 text-[13px] text-nav-text outline-none transition-colors max-sm:py-3 max-sm:text-sm hover:bg-nav-raised hover:text-nav-active focus-visible:outline-2 focus-visible:outline-focus",
+											"relative flex items-center gap-2.5 rounded-md border-l-2 border-transparent px-2 py-1.5 text-[13px] text-nav-text outline-none transition-colors pointer-coarse:min-h-11 max-sm:py-3 max-sm:text-sm hover:bg-nav-raised hover:text-nav-active focus-visible:outline-2 focus-visible:outline-focus",
 											active &&
 												"border-glow bg-nav-raised font-medium text-nav-active shadow-[inset_0_0_24px_-8px_var(--fortuna-glow)]",
 										)}
@@ -187,11 +206,11 @@ export function Sidebar({
 					setHiddenDraft(hideableOnly(settings?.hiddenNavItems ?? []));
 					setCustomizeOpen(true);
 				}}
-				className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active sm:min-h-0"
+				className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active sm:pointer-fine:min-h-0"
 			>
 				<SlidersHorizontal className="size-3.5" /> Menü anpassen
 			</button>
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex items-center justify-between gap-2 pointer-coarse:flex-wrap">
 				<div className="min-w-0">
 					<p className="break-words text-xs font-medium text-nav-active">
 						{userName}
@@ -204,7 +223,7 @@ export function Sidebar({
 				type="button"
 				onClick={logout}
 				disabled={pending}
-				className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active sm:min-h-0"
+				className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active sm:pointer-fine:min-h-0"
 			>
 				<LogOut className="size-3.5" /> Abmelden
 			</button>
@@ -238,7 +257,7 @@ export function Sidebar({
 			{open ? (
 				<div
 					id="phone-menu"
-					className="nav-surface on-navy fixed inset-x-0 top-[var(--phone-header-h)] bottom-[var(--phone-tabbar-h)] z-30 flex flex-col overscroll-contain pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:hidden"
+					className="nav-surface on-navy fixed inset-x-0 top-[var(--phone-header-h)] bottom-[var(--phone-tabbar-h)] z-40 flex flex-col overflow-y-auto overscroll-contain pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:hidden"
 				>
 					{nav}
 					{footer}
@@ -266,7 +285,7 @@ export function Sidebar({
 					<button
 						type="button"
 						onClick={onOpenSearch}
-						className="flex w-full items-center gap-2 rounded-md border border-nav-border bg-nav-raised px-2.5 py-1.5 text-left text-xs text-nav-muted transition-colors hover:border-glow/70 hover:text-nav-text"
+						className="flex w-full items-center gap-2 pointer-coarse:min-h-11 rounded-md border border-nav-border bg-nav-raised px-2.5 py-1.5 text-left text-xs text-nav-muted transition-colors hover:border-glow/70 hover:text-nav-text"
 					>
 						<Search className="size-3.5" />
 						<span className="flex-1">Suchen</span>
@@ -281,9 +300,9 @@ export function Sidebar({
 			<Dialog open={customizeOpen} onOpenChange={setCustomizeOpen}>
 				<DialogContent
 					title="Menü anpassen"
-					description="Ausgeblendete Bereiche bleiben erreichbar. Dashboard, Einstellungen und dieser Schalter bleiben immer sichtbar."
+					description="Ausgeblendete Seiten finden Sie über die Suche."
 				>
-					<div className="max-h-[55dvh] space-y-4 overflow-y-auto pr-1">
+					<div className="space-y-4">
 						{NAV_GROUPS.map((group) => {
 							const choices = group.items.filter((item) =>
 								HIDEABLE_NAV_ITEMS.some((option) => option.href === item.href),
@@ -297,7 +316,7 @@ export function Sidebar({
 									{choices.map((item) => (
 										<label
 											key={item.href}
-											className="flex min-h-8 items-center gap-2 text-sm text-text"
+											className="flex min-h-8 pointer-coarse:min-h-11 items-center gap-2 text-sm text-text"
 										>
 											<input
 												type="checkbox"
@@ -318,7 +337,7 @@ export function Sidebar({
 							);
 						})}
 					</div>
-					<div className="flex flex-wrap justify-end gap-2">
+					<DialogFooter>
 						<Button
 							variant="ghost"
 							type="button"
@@ -335,7 +354,7 @@ export function Sidebar({
 						>
 							Speichern
 						</Button>
-					</div>
+					</DialogFooter>
 				</DialogContent>
 			</Dialog>
 		</>
@@ -362,6 +381,7 @@ const PHONE_TABS = [
 ];
 
 function isActive(pathname: string, href: string, exact: boolean) {
+	if (href === "/accounts" && pathname.startsWith("/depots/")) return true;
 	return exact
 		? pathname === href
 		: pathname === href || pathname.startsWith(`${href}/`);

@@ -10,7 +10,7 @@ import { StatRow, StatTile } from "@/components/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { daysBetween, todayIso } from "@/domain/dates";
@@ -115,13 +115,18 @@ function AssetDetail() {
 				title={asset.name}
 				subtitle={
 					<span className="flex flex-wrap items-center gap-2">
-						<Link to="/assets" className="text-brand hover:underline">
+						<Link
+							to="/assets"
+							className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
+						>
 							Sachwerte
 						</Link>
 						<span>·</span>
 						{ASSET_CATEGORY_LABELS[asset.category]} · {asset.currency}
 						{asset.reference ? (
-							<span className="font-mono text-xs">{asset.reference}</span>
+							<span className="font-mono text-xs wrap-anywhere">
+								{asset.reference}
+							</span>
 						) : null}
 						{!asset.isActive ? (
 							<Badge>
@@ -141,7 +146,7 @@ function AssetDetail() {
 					</>
 				}
 			/>
-			<StatRow className="xl:grid-cols-4">
+			<StatRow className="md:grid-cols-4 xl:grid-cols-4">
 				<StatTile
 					label="Aktueller Wert"
 					value={
@@ -203,39 +208,46 @@ function AssetDetail() {
 				<StatTile
 					label="Haltedauer"
 					value={
-						heldDays !== null ? `${f.number(heldDays / 365, 1)} Jahre` : "—"
+						heldDays === null
+							? "—"
+							: new Intl.NumberFormat(f.locale, {
+									style: "unit",
+									unit: heldDays < 30 ? "day" : "year",
+									unitDisplay: "long",
+									maximumFractionDigits: 1,
+								}).format(heldDays < 30 ? heldDays : heldDays / 365)
 					}
 					detail={
 						<span className="text-text-muted">
-							{asset.valuations.length} Bewertungen
+							{asset.valuations.length}{" "}
+							{asset.valuations.length === 1 ? "Bewertung" : "Bewertungen"}
 						</span>
 					}
 				/>
 			</StatRow>
 			<Card>
-				<CardHeader
-					title="Bewertungsverlauf"
-					subtitle="Jeder Wert fließt ab seinem Datum in den Verlauf des Nettovermögens ein"
-				/>
-				<CardBody>
-					<LineChart
-						ariaLabel={`Bewertungsverlauf von ${asset.name}`}
-						series={[
-							{
-								key: "v",
-								label: "Wert",
-								points: asset.valuations.map((v) => ({
-									x: v.date,
-									y: v.valueMinor,
-								})),
-								area: true,
-							},
-						]}
-						currency={asset.currency}
-						height={220}
-						zeroLine={false}
-					/>
-				</CardBody>
+				<CardHeader title="Bewertungsverlauf" />
+				{asset.valuations.length > 1 ? (
+					<CardBody>
+						<LineChart
+							ariaLabel={`Bewertungsverlauf von ${asset.name}`}
+							series={[
+								{
+									key: "v",
+									label: "Wert",
+									points: asset.valuations.map((v) => ({
+										x: v.date,
+										y: v.valueMinor,
+									})),
+									area: true,
+								},
+							]}
+							currency={asset.currency}
+							height={220}
+							zeroLine={false}
+						/>
+					</CardBody>
+				) : null}
 				{/* A list, not a table: five columns did not fit a phone and cut
 				    the change column off at the edge. */}
 				<ul className="border-t border-border">
@@ -289,7 +301,7 @@ function AssetDetail() {
 			{asset.notes ? (
 				<Card>
 					<CardHeader title="Notizen" />
-					<CardBody className="whitespace-pre-wrap text-[13px] text-text-secondary">
+					<CardBody className="wrap-anywhere whitespace-pre-wrap text-[13px] text-text-secondary">
 						{asset.notes}
 					</CardBody>
 				</Card>
@@ -400,7 +412,7 @@ function AssetDetail() {
 								rows={3}
 							/>
 						</Field>
-						<div className="flex items-center justify-between sm:col-span-2">
+						<div className="sm:col-span-2">
 							<Button
 								type="button"
 								variant="destructive"
@@ -416,19 +428,19 @@ function AssetDetail() {
 							>
 								Löschen
 							</Button>
-							<div className="flex gap-2">
-								<Button
-									type="button"
-									variant="ghost"
-									onClick={() => setEdit(false)}
-								>
-									Abbrechen
-								</Button>
-								<Button type="submit" disabled={update.isPending}>
-									Speichern
-								</Button>
-							</div>
 						</div>
+						<DialogFooter className="sm:col-span-2">
+							<Button
+								type="button"
+								variant="ghost"
+								onClick={() => setEdit(false)}
+							>
+								Abbrechen
+							</Button>
+							<Button type="submit" disabled={update.isPending}>
+								Speichern
+							</Button>
+						</DialogFooter>
 					</form>
 				</DialogContent>
 			</Dialog>

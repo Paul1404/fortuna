@@ -17,7 +17,7 @@ export const Route = createFileRoute("/privacy")({
 
 function PrivacyPage() {
 	return (
-		<LegalPage title="Datenschutz" updated="15. September 2026">
+		<LegalPage title="Datenschutz" updated="19. Dezember 2026">
 			<LegalSection title="Verantwortung und Kontakt">
 				<p>
 					Fortuna ist eine private, nicht öffentlich angebotene
@@ -48,11 +48,9 @@ function PrivacyPage() {
 						Transaktionen mit Datum, Betrag, Beschreibung und Angaben zur
 						Gegenpartei,
 					</li>
+					<li>Kategorien, wiederkehrende Zahlungen und Bewertungen,</li>
 					<li>
-						Kategorien, Budgets, wiederkehrende Zahlungen und Bewertungen,
-					</li>
-					<li>
-						Anlageziele, Risikoleitplanken, Zielallokation und Produktkosten,
+						Anlageziele, Anlageregeln und die gewünschte Vermögensaufteilung,
 					</li>
 					<li>
 						Vertragsdaten, vom Eigentümer hochgeladene Vertragsdokumente und
@@ -69,12 +67,18 @@ function PrivacyPage() {
 					Wenn der Eigentümer den Copilot verwendet, werden die aktuelle Frage,
 					ein begrenzter Finanzkontext ohne IBAN sowie ausdrücklich angehängte
 					Dateien zur Verarbeitung an OpenAI übermittelt. Die Verbindung erfolgt
-					über das persönlich freigegebene ChatGPT-Konto. Temporäre Chat-Anhänge
-					werden nach erfolgreicher Verarbeitung oder spätestens nach 30 Minuten
-					entfernt. Dokumente, die der Eigentümer einem Vertrag zuordnet, werden
-					verschlüsselt dauerhaft in einem privaten, S3-kompatiblen
-					Objektspeicher gespeichert. Bereits vorhandene Dokumente können bis
-					zum nächsten Abruf verschlüsselt in PostgreSQL verbleiben.
+					über das persönlich freigegebene ChatGPT-Konto. Zur automatischen
+					Zuordnung von Buchungen kann Fortuna auch ohne Chatnachricht
+					bereinigte Händlernamen, Buchungstexte, Zahlungsrichtungen und
+					Kategorien an OpenAI übermitteln.
+				</p>
+				<p className="mt-2">
+					Temporäre Chat-Anhänge werden nach erfolgreicher Verarbeitung oder
+					spätestens nach 30 Minuten entfernt. Dokumente, die der Eigentümer
+					einem Vertrag zuordnet, werden verschlüsselt dauerhaft in einem
+					privaten, S3-kompatiblen Objektspeicher gespeichert. Bereits
+					vorhandene Dokumente können bis zum nächsten Abruf verschlüsselt in
+					PostgreSQL verbleiben.
 				</p>
 			</LegalSection>
 
@@ -105,8 +109,9 @@ function PrivacyPage() {
 					>
 						Datenschutzinformation von Enable Banking
 					</a>
-					. Fortuna wird auf Infrastruktur von Railway betrieben. Daten werden
-					nicht für Werbung verkauft und nicht zu Werbeprofilen zusammengeführt.
+					. Fortuna läuft auf dem privaten Kubernetes-Cluster Vertex. Daten
+					werden nicht für Werbung verkauft und nicht zu Werbeprofilen
+					zusammengeführt.
 				</p>
 			</LegalSection>
 

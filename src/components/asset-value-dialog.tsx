@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AmountInput } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { todayIso } from "@/domain/dates";
@@ -150,19 +150,11 @@ export function AssetValueDialog({
 									rows={2}
 									value={notes}
 									onChange={(event) => setNotes(event.target.value)}
-									placeholder="z. B. Chrono24-Median"
+									placeholder="z. B. Vergleichspreis"
 								/>
 							</Field>
 						</div>
 					) : null}
-					<Button
-						type="submit"
-						size="lg"
-						className="w-full"
-						disabled={save.isPending || parsed === null}
-					>
-						Speichern
-					</Button>
 					{showDetailsLink ? (
 						<Link
 							to="/assets/$id"
@@ -172,6 +164,16 @@ export function AssetValueDialog({
 							Details und Verlauf
 						</Link>
 					) : null}
+					<DialogFooter>
+						<Button
+							type="submit"
+							size="lg"
+							className="w-full"
+							disabled={save.isPending || parsed === null}
+						>
+							Speichern
+						</Button>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>

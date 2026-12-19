@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
-	compactMoneyLabel,
+	moneyAxis,
 	niceTicks,
 	useMeasure,
 	visibleAxisLabelIndices,
@@ -31,7 +31,7 @@ type Props = {
 	ariaLabel: string;
 };
 
-const PAD = { top: 16, right: 12, bottom: 32, left: 52 };
+const PAD = { top: 16, right: 12, bottom: 32 };
 
 export function LineChart({
 	series,
@@ -46,7 +46,7 @@ export function LineChart({
 	const [ref, width] = useMeasure<HTMLDivElement>();
 	const f = useFormat();
 	const gradientId = useId();
-	const [hover, setHover] = useState<number | null>(null);
+	const [hover, setHover] = useState<string | null>(null);
 	const xs = Array.from(
 		new Set(
 			series
@@ -79,14 +79,17 @@ export function LineChart({
 	minY -= padY;
 	maxY += padY;
 	const ticks = niceTicks(minY, maxY, 4);
-	const plotW = width - PAD.left - PAD.right;
+	const cur = currency ?? f.baseCurrency;
+	const { labels, left } = moneyAxis(ticks, cur, f.locale);
+	const plotW = width - left - PAD.right;
 	const plotH = height - PAD.top - PAD.bottom;
 	const xIndex = new Map(xs.map((x, i) => [x, i]));
 	const px = (x: string) =>
-		PAD.left + ((xIndex.get(x) ?? 0) / Math.max(1, xs.length - 1)) * plotW;
+		left +
+		(xs.length === 1 ? 0.5 : (xIndex.get(x) ?? 0) / (xs.length - 1)) * plotW;
 	const py = (y: number) => PAD.top + (1 - (y - minY) / (maxY - minY)) * plotH;
 	const areaBaselineY = py(Math.max(minY, Math.min(0, maxY)));
-	const cur = currency ?? f.baseCurrency;
+
 	const line = (pts: LinePoint[]) =>
 		pts
 			.map(
@@ -100,16 +103,17 @@ export function LineChart({
 
 	function onMove(e: React.PointerEvent<SVGSVGElement>) {
 		const rect = e.currentTarget.getBoundingClientRect();
-		const x = e.clientX - rect.left - PAD.left;
+		const x = e.clientX - rect.left - left;
 		const idx = Math.round((x / plotW) * (xs.length - 1));
-		setHover(Math.max(0, Math.min(xs.length - 1, idx)));
+		setHover(xs[Math.max(0, Math.min(xs.length - 1, idx))]);
 	}
-	const hoverX = hover !== null ? xs[hover] : null;
+	const hoverX = hover !== null && xIndex.has(hover) ? hover : null;
 
 	return (
 		<div ref={ref} className={cn("relative w-full", className)}>
 			<svg
-				width={width}
+				width="100%"
+				viewBox={`0 0 ${width} ${height}`}
 				height={height}
 				role="img"
 				aria-label={ariaLabel}
@@ -143,10 +147,10 @@ export function LineChart({
 						</linearGradient>
 					))}
 				</defs>
-				{ticks.map((t) => (
+				{ticks.map((t, i) => (
 					<g key={t}>
 						<line
-							x1={PAD.left}
+							x1={left}
 							x2={width - PAD.right}
 							y1={py(t)}
 							y2={py(t)}
@@ -158,13 +162,13 @@ export function LineChart({
 							strokeWidth={1}
 						/>
 						<text
-							x={PAD.left - 8}
+							x={left - 8}
 							y={py(t)}
 							textAnchor="end"
 							dominantBaseline="middle"
 							className="fill-text-muted font-sans text-[10px]"
 						>
-							{compactMoneyLabel(t, cur, f.locale)}
+							{labels[i]}
 						</text>
 					</g>
 				))}
@@ -189,18 +193,28 @@ export function LineChart({
 						/>
 					) : null,
 				)}
-				{series.map((s) => (
-					<path
-						key={s.key}
-						d={line(s.points)}
-						fill="none"
-						stroke={s.color ?? "var(--fortuna-chart-1)"}
-						strokeWidth={s.width ?? 1.75}
-						strokeDasharray={s.dashed ? "4 4" : undefined}
-						strokeLinejoin="round"
-						strokeLinecap="round"
-					/>
-				))}
+				{series.map((s) =>
+					s.points.length === 1 ? (
+						<circle
+							key={s.key}
+							cx={px(s.points[0].x)}
+							cy={py(s.points[0].y)}
+							r={3.5}
+							fill={s.color ?? "var(--fortuna-chart-1)"}
+						/>
+					) : (
+						<path
+							key={s.key}
+							d={line(s.points)}
+							fill="none"
+							stroke={s.color ?? "var(--fortuna-chart-1)"}
+							strokeWidth={s.width ?? 1.75}
+							strokeDasharray={s.dashed ? "4 4" : undefined}
+							strokeLinejoin="round"
+							strokeLinecap="round"
+						/>
+					),
+				)}
 				{xs.map((x, i) =>
 					visibleLabels.has(i) ? (
 						<text
@@ -208,7 +222,13 @@ export function LineChart({
 							x={px(x)}
 							y={height - 10}
 							textAnchor={
-								i === xs.length - 1 ? "end" : i === 0 ? "start" : "middle"
+								xs.length === 1
+									? "middle"
+									: i === xs.length - 1
+										? "end"
+										: i === 0
+											? "start"
+											: "middle"
 							}
 							className="fill-text-muted font-sans text-[10px]"
 						>
