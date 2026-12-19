@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.71.1 - 2026-12-19
+
+- Nach einer langen oder abgebrochenen Antwort können Sie im Chat weiterfragen. Der sichtbare Verlauf bleibt vollständig.
+- Hr. Körner kann bei Fragen zu Umsätzen auch Buchungen nach den ersten 100 Treffern abrufen. Bei kurzen Rückfragen kann er Kategorien und weitere Einträge erneut nachschlagen.
+
 ## 0.71.0 - 2026-12-19
 
 - Hr. Körner berücksichtigt bei der automatischen Zuordnung auch Betrag, Währung, Buchungsdatum, ausgewählte Bankangaben und frühere manuelle Zuordnungen beim selben Händler. Ist nur die Branche erkennbar, wählt er eine passende allgemeinere Kategorie. Sie können die Zuordnung rückgängig machen.
