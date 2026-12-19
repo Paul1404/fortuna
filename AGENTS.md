@@ -148,13 +148,19 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   every five minutes. Run deterministic
   decisions first. Each isolated tool-free turn takes up to 20 booked rows,
   ordered by availability. The worker runs up to three batches per pass.
-  Send cleaned business context, direction and local indexes only. Accept
-  a unique certain index or a validated German newCategory, never a model
-  direction. Lock the booking before creating a category in the same transaction.
+  Send bounded business context, booking date, signed minor units, currency,
+  selected bank fields and same-merchant manual history counts by local index.
+  Never send raw history, account IDs, bank notes or references. Keep identifier
+  labels word-bounded so TAN does not erase Tankstelle. Accept a unique
+  direction-compatible index or a validated German newCategory. Check vendor
+  names against the current row only. A supported broad category is enough.
+  A payment rail alone gives no purchase purpose. Lock the booking before creating a category in the same transaction.
   Serialize creation and reuse names per owner and direction. Never feed source
   ai back into merchant history. ai_retry_at leases a batch for 15 minutes.
-  ai_attempts and ai_reviewed_at record completed reviews. Abstentions retry
-  after one hour and then one day. ai_reviewed ends the cycle. Changed booking
+  ai_attempts and ai_reviewed_at record completed reviews. ai_reason stores
+  only the latest fixed outcome code. Transport failures and invalid envelopes
+  retain the lease without consuming a review. Retry after one hour looking
+  for patterns and after one day by industry. ai_reviewed ends the cycle. Changed booking
   evidence resets it through the database trigger. Category creation or renaming
   reopens exhausted rows of that direction. Keep pending and queued rows out
   of desk decisions and available in the full transaction review. Compare PostgreSQL

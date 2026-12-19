@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.71.0 - 2026-12-19
+
+- Hr. Körner berücksichtigt bei der automatischen Zuordnung auch Betrag, Währung, Buchungsdatum, ausgewählte Bankangaben und frühere manuelle Zuordnungen beim selben Händler. Ist nur die Branche erkennbar, wählt er eine passende allgemeinere Kategorie. Sie können die Zuordnung rückgängig machen.
+- Bei offenen Buchungen prüft er beim nächsten Versuch gezielt frühere Muster und anschließend die Branche. Fehlen verwertbare Hinweise, bleibt die Entscheidung bei Ihnen.
+
 ## 0.70.1 - 2026-12-19
 
 - Nach einem vorübergehenden Fehler beim Bestandsabruf versucht Fortuna den Remise-Abgleich erneut. Bei einer abgelehnten Freigabe bleibt eine neue Anmeldung erforderlich.
