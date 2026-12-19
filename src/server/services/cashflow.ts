@@ -1,6 +1,7 @@
 import { and, eq, gte, lte } from "drizzle-orm";
 import {
 	type CategoryInfo,
+	isCashflowRelevant,
 	type MonthlyCashflow,
 	monthlyCashflow,
 	periodTotals,
@@ -65,17 +66,21 @@ async function loadCashflowTxs(userId: string, from: string, to: string) {
 			.where(eq(categories.userId, userId)),
 	]);
 	const unconverted = new Set<string>();
-	const converted = rows.map((r) => {
+	const categoryMap = new Map<string, CategoryInfo>(cats.map((c) => [c.id, c]));
+	const converted = rows.flatMap((r) => {
+		if (!isCashflowRelevant(r, categoryMap)) return [];
 		const c = fx.convert(
 			r.amountMinor,
 			r.currency,
 			settings.baseCurrency,
 			r.bookingDate,
 		);
-		if (c.missing) unconverted.add(r.currency);
-		return { ...r, amountMinor: c.missing ? 0 : c.amountMinor };
+		if (c.missing) {
+			unconverted.add(r.currency);
+			return [];
+		}
+		return [{ ...r, amountMinor: c.amountMinor }];
 	});
-	const categoryMap = new Map<string, CategoryInfo>(cats.map((c) => [c.id, c]));
 	return {
 		settings,
 		txs: converted,

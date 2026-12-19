@@ -228,16 +228,6 @@ export function InlineAddRow({
 	);
 }
 
-export function annualisedReturn(
-	costMinor: number | null,
-	valueMinor: number,
-	days: number | null,
-): number | null {
-	if (!costMinor || costMinor <= 0 || !days || days < 30 || valueMinor <= 0)
-		return null;
-	return ((valueMinor / costMinor) ** (365 / days) - 1) * 100;
-}
-
 /**
  * The summary line and actions above one sheet, where a page with several
  * sheets as tabs cannot give each its own page header.

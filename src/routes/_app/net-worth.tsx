@@ -406,9 +406,6 @@ function HistoryCard({
 				: 0;
 	// Less debt is the good direction.
 	const deltaTone = view.metric === "liabilities" ? -delta : delta;
-	// Verbindlichkeiten are the one metric the depot does not touch.
-	const deltaUnknown =
-		recap.providerHistoryGap && view.metric !== "liabilities";
 	const covered =
 		recap.coveredFrom && recap.coveredMonths > 0
 			? `Seit ${f.date(recap.coveredFrom, "month")}`
@@ -420,7 +417,7 @@ function HistoryCard({
 				title="Verlauf"
 				subtitle={recap.maturity.chartReady ? covered : null}
 				action={
-					!deltaUnknown && recap.maturity.chartReady ? (
+					recap.maturity.chartReady ? (
 						<div className="text-right">
 							<p className="label-caps">Veränderung</p>
 							<Money
@@ -506,13 +503,21 @@ function HistoryCard({
 					/>
 				) : (
 					<p className="py-12 text-center text-sm text-text-muted">
-						Der Verlauf erscheint nach sieben Tagen.
+						Der Verlauf benötigt mindestens zwei vergleichbare Stände.
 					</p>
 				)}
-				{deltaUnknown ? (
+				{recap.providerHistoryGap ? (
 					<p className="text-xs text-text-muted">
-						Vor dem ersten Depotabgleich fehlen die Depotwerte im Verlauf.
-						Deshalb ist kein Vergleich möglich.
+						Der Verlauf enthält keine abgerufenen Depotbestände oder
+						Depotguthaben, weil frühere Werte fehlen. Manuell geführte Konten
+						zählen mit.
+					</p>
+				) : null}
+				{recap.unconverted.length ? (
+					<p className="text-xs text-warning">
+						Bei fehlendem Wechselkurs bleiben Beträge in{" "}
+						{recap.unconverted.join(", ")} am jeweiligen Stichtag
+						unberücksichtigt.
 					</p>
 				) : null}
 				<div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">

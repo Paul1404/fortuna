@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FxTable, sumInBase } from "@/domain/fx";
 import {
 	add,
+	annualisedReturn,
 	CurrencyMismatchError,
 	formatMoney,
 	money,
@@ -11,6 +12,14 @@ import {
 } from "@/domain/money";
 
 describe("money", () => {
+	it("includes a complete loss and the first full 30 days in annualised asset returns", () => {
+		expect(annualisedReturn(10000, 0, 30)).toBe(-100);
+		expect(annualisedReturn(10000, 10000, 30)).toBe(0);
+		expect(annualisedReturn(10000, 12000, 29)).toBeNull();
+		expect(annualisedReturn(0, 12000, 365)).toBeNull();
+		expect(annualisedReturn(10000, 11000, 365)).toBeCloseTo(10);
+	});
+
 	it("adds same-currency amounts and rejects mixed currencies", () => {
 		expect(add(money(1050, "eur"), money(-50, "EUR"))).toEqual({
 			amountMinor: 1000,

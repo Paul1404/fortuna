@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.71.3 - 2026-12-19
+
+- Der Zahlungsfluss zeigt alle Ausgabenkategorien. Vormerkungen und Umbuchungen lösen keine Hinweise auf fehlende Wechselkurse mehr aus. Buchungen ohne passenden Kurs bleiben auch bei der Anzahl außen vor.
+- Der Vermögensverlauf erscheint ab zwei vergleichbaren Ständen. Ein erfasster Wert von null zählt mit. Damit der erste Depotabruf keinen Vermögenszuwachs vortäuscht, bleiben abgerufene Depotwerte im gesamten Verlauf außen vor. Im aktuellen Vermögen zählen sie weiterhin.
+- Bei Sachwerten berechnen Liste und Detailansicht die jährliche Rendite einheitlich ab 30 Tagen, auch bei einem vollständigen Wertverlust. Bei Fremdwährungen steht dabei, welche Werte in die Zwischensummen eingehen.
+
 ## 0.71.2 - 2026-12-19
 
 - Beim Bankabgleich und CSV-Import gelten verschiedene Zahlungen mit der Referenz „NOTPROVIDED“ nicht mehr allein deshalb als Duplikate. Bei mehrdeutigen Datumsangaben berücksichtigt die CSV-Vorschau auch die weiteren Beispielzeilen.
