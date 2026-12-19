@@ -1886,3 +1886,38 @@ export const automationJobs = pgTable(
 	},
 	(t) => [uniqueIndex("automation_owner_task").on(t.userId, t.task)],
 );
+
+export const worthDays = pgTable(
+	"worth_days",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		date: date("date").notNull(),
+		observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+		snapshot: jsonb("snapshot")
+			.$type<import("@/domain/net-worth").NetWorthBreakdown>()
+			.notNull(),
+	},
+	(t) => [uniqueIndex("worth_day").on(t.userId, t.date)],
+);
+
+export const brokerDays = pgTable(
+	"broker_days",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		accountId: text("account_id")
+			.notNull()
+			.references(() => investmentSourceAccounts.id, { onDelete: "cascade" }),
+		date: date("date").notNull(),
+		currency: text("currency").notNull(),
+		cashMinor: money("cash_minor"),
+		portfolioMinor: money("portfolio_minor").notNull(),
+		chartMinor: money("chart_minor"),
+		quotedAt: timestamp("quoted_at", { withTimezone: true }),
+		source: text("source").notNull(),
+	},
+	(t) => [uniqueIndex("broker_day").on(t.userId, t.accountId, t.date)],
+);

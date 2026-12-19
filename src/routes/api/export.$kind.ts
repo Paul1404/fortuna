@@ -31,7 +31,21 @@ export const Route = createFileRoute("/api/export/$kind")({
 					? EXPORTS[params.kind]
 					: undefined;
 				if (!exporter) return new Response("Nicht gefunden", { status: 404 });
-				const csv = await exporter(context.user.id);
+				const query = new URL(request.url).searchParams;
+				const months = Number(query.get("months"));
+				const interval = query.get("interval");
+				const csv =
+					params.kind === "net-worth"
+						? await exportNetWorthCsv(
+								context.user.id,
+								[6, 12, 24, 60, 120].includes(months) ? months : 60,
+								interval === "daily" ||
+									interval === "yearly" ||
+									interval === "quarterly"
+									? interval
+									: "monthly",
+							)
+						: await exporter(context.user.id);
 				return new Response(csv, {
 					headers: {
 						"content-type": "text/csv; charset=utf-8",

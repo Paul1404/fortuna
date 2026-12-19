@@ -84,11 +84,20 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   (`/settings/data-sources`); the bank and Remise callbacks redirect there. A
   cash account's spend and count forms sit on its account page; there is no
   Bargeld page. "Liquide Mittel" is the one word for cash-like money.
-- The Vermögen chart uses `comparableHistory` for both totals and changes.
-  Keep provider readings out of every plotted date, including today. A linked
-  manual account stays on the same basis throughout. Current totals still use
-  the provider. Start coverage at the first dated input, including a known
-  zero, and require two sampled dates for a comparison.
+- Dashboard, Vermögen and CSV share `comparableHistory`. Today uses
+  `currentNetWorth` including broker cash and holdings. Never persist the pulse.
+  The worker refreshes today's Berlin `worth_days` row every five minutes.
+  Prefer complete saved days. For reconstruction use the locked read session's
+  `broker chart --timeframe max` including its reference point. Chart values
+  include cash. Keep the split unknown unless an observation matches the exact
+  timestamp or a statement supplies it. Suppress the linked manual account
+  only where a broker value replaces it. A confirmed legacy close covers net
+  worth only. Never compare a partial series with a complete one or infer a
+  zero balance from the first deposit. A recorded zero is valid.
+  Private imports use `bun scripts/import-broker-days.ts` with a JSON array
+  on stdin. Each row has the owner's investment source accountId, Berlin date,
+  currency, cashMinor and portfolioMinor (including crypto, excluding cash).
+  Only past days are accepted. Statement values take precedence over charts.
 - Cashflow filters pending bookings and transfers before FX conversion.
   An unpriced booking contributes neither an amount nor a transaction count.
 - Money is stored and computed as integer minor units (`*_minor` columns,
@@ -523,8 +532,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
     into Eigene Sparleistung (exactly the cashflow report's net, so the two
     pages never disagree), Markt & Bewertung (asset revaluation plus the
     depot's change minus net deposits) and Sonstiges (the remainder, never
-    forced to zero). Past net worth has no depot, so never read the depot's
-    whole value as growth. The savings streak counts full calendar months
+    forced to zero). Require dated broker values at both ends before
+    attributing any market movement. The savings streak counts full calendar months
     only, like `monthlyExpenseBasis`.
   - The reserve pot is `reservePot(bankCashMinor, reserveFor(...))`, never
     a second reserve formula; it rounds down and says "voll" only when

@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.76.0 - 2026-12-19
+
+- Dashboard und Vermögen berücksichtigen das Depot samt Guthaben im Verlauf. Fortuna speichert den Tagesstand auch dann, wenn Sie die App nicht öffnen.
+- Unter Vermögen können Sie Tageswerte anzeigen und den gewählten Zeitraum als CSV exportieren. Bei fehlenden Depotständen bleibt die Linie unterbrochen. Einzahlungen ins Depot zählen nicht als Kursgewinn.
+
 ## 0.75.1 - 2026-12-19
 
 - Vorgemerkte Forderungen und Forderungen zu weggefallenen Zahlungen können Sie als erledigt markieren. Sie bleiben unter „Erledigt“, auch wenn die Bank später bucht. Fortuna erfasst dabei keine Rückzahlung.

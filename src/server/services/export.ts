@@ -3,6 +3,7 @@ import { toCsv } from "@/domain/csv";
 import { minorToDecimalString } from "@/domain/money";
 import { optimizationSavings } from "@/domain/optimization";
 import { receivableStatus } from "@/domain/settlement";
+import { coverageLabels } from "@/domain/worth-history";
 import { db } from "@/server/db";
 import {
 	accounts,
@@ -15,7 +16,7 @@ import {
 	receivables,
 	transactions,
 } from "@/server/db/schema";
-import { netWorthHistory } from "./net-worth";
+import { comparableHistory, type HistoryInterval } from "./net-worth";
 import { listOptimizations } from "./optimizations";
 
 export async function exportTransactionsCsv(userId: string): Promise<string> {
@@ -294,8 +295,13 @@ export async function exportOptimizationsCsv(userId: string): Promise<string> {
 export async function exportNetWorthCsv(
 	userId: string,
 	months = 60,
+	interval: HistoryInterval = "monthly",
 ): Promise<string> {
-	const points = await netWorthHistory(userId, months);
+	const { history: points, current } = await comparableHistory(
+		userId,
+		months,
+		interval,
+	);
 	return toCsv([
 		[
 			"datum",
@@ -307,18 +313,27 @@ export async function exportNetWorthCsv(
 			"wertpapiere",
 			"sachwerte",
 			"forderungen",
+			"waehrung",
+			"datenstand",
 		],
-		...points.map((p) => [
-			p.date,
-			minorToDecimalString(p.netWorthMinor),
-			minorToDecimalString(p.totalAssetsMinor),
-			minorToDecimalString(p.totalLiabilitiesMinor),
-			minorToDecimalString(p.liquidNetWorthMinor),
-			minorToDecimalString(p.cashMinor),
-			minorToDecimalString(p.investmentsMinor),
-			minorToDecimalString(p.physicalMinor),
-			minorToDecimalString(p.receivablesMinor),
-		]),
+		...points.map((p) => {
+			const full = p.coverage !== "close" && p.coverage !== "gap";
+			const fmt = (n: number, available = full) =>
+				available ? minorToDecimalString(n) : "";
+			return [
+				p.date,
+				fmt(p.netWorthMinor, p.coverage !== "gap"),
+				fmt(p.totalAssetsMinor),
+				fmt(p.totalLiabilitiesMinor),
+				fmt(p.liquidNetWorthMinor),
+				fmt(p.cashMinor, full && p.coverage !== "combined"),
+				fmt(p.investmentsMinor, full && p.coverage !== "combined"),
+				fmt(p.physicalMinor),
+				fmt(p.receivablesMinor),
+				current.baseCurrency,
+				coverageLabels[p.coverage],
+			];
+		}),
 	]);
 }
 

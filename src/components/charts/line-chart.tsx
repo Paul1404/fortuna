@@ -9,7 +9,7 @@ import {
 	visibleAxisLabelIndices,
 } from "./use-measure";
 
-export type LinePoint = { x: string; y: number };
+export type LinePoint = { x: string; y: number; note?: string };
 export type LineSeries = {
 	key: string;
 	label: string;
@@ -315,6 +315,7 @@ export function LineChart({
 										style={{ background: s.color ?? "var(--fortuna-chart-1)" }}
 									/>
 									{s.label}
+									{p.note ? ` (${p.note})` : null}
 								</span>
 								<span className="amount ml-auto font-semibold">
 									{f.money(p.y, cur)}

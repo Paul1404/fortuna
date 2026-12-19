@@ -106,7 +106,7 @@ export function NetWorthHero({
 	// owner's decision of 28.09.2026): a year ago, else the depot against its
 	// cost. Up or flat, it stays the date. Same colour, no alarm.
 	const down = pulseReady && isDownDay(incomingPulse, nw.netWorthMinor);
-	const yearAgoPoint = data.history[0];
+	const yearAgoPoint = data.yearAgo;
 	const yearAgo =
 		data.change.yearMinor !== null && yearAgoPoint
 			? {

@@ -606,7 +606,7 @@ export const RecapInput = v.object({
 		"net_worth",
 	),
 	interval: v.optional(
-		v.picklist(["monthly", "quarterly", "yearly"]),
+		v.picklist(["daily", "monthly", "quarterly", "yearly"]),
 		"monthly",
 	),
 	months: v.optional(
