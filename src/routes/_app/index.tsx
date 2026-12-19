@@ -117,6 +117,7 @@ function Desk() {
 						<CardBody className="px-2 pb-2">
 							<LineChart
 								ariaLabel="Verlauf des Nettovermögens"
+								zeroLine={false}
 								height={180}
 								xLabel={(date) => f.date(date, "month")}
 								series={[

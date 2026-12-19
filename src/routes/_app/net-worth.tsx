@@ -123,6 +123,7 @@ function WealthPage() {
 	const { data: pulse } = useMarketPulse();
 	const f = useFormat();
 	const yearAgo = dashboard.history[0];
+	const month = dashboard.deltas.find((period) => period.label === "1 Monat");
 	const setView = (patch: Partial<HistoryView>) =>
 		navigate({ search: { ...search, ...view, ...patch } });
 
@@ -159,7 +160,9 @@ function WealthPage() {
 						/>
 					}
 					detail={
-						dashboard.change.yearMinor === null ? (
+						!yearAgo ||
+						dashboard.change.yearMinor === null ||
+						(!yearAgo.totalAssetsMinor && !yearAgo.totalLiabilitiesMinor) ? (
 							<span className="text-text-muted">Noch kein Vergleichswert</span>
 						) : (
 							<span className="text-text-muted">
@@ -185,13 +188,13 @@ function WealthPage() {
 							animate
 						/>
 					}
-					detail={dashboard.deltas.map((period) =>
-						period.label === "1 Monat" && period.assetsMinor !== null ? (
-							<span key={period.date} className="text-text-muted">
-								1 Monat <Delta amountMinor={period.assetsMinor} />
+					detail={
+						month?.assetsMinor != null ? (
+							<span className="text-text-muted">
+								1 Monat <Delta amountMinor={month.assetsMinor} />
 							</span>
-						) : null,
-					)}
+						) : null
+					}
 				/>
 				<StatTile
 					label="Schulden"
@@ -507,6 +510,7 @@ function HistoryCard({
 							},
 						]}
 						xLabel={(x) => f.date(x, "month")}
+						zeroLine={view.mode === "change"}
 						height={235}
 					/>
 				) : (
@@ -674,10 +678,14 @@ function Holdings({ dashboard }: { dashboard: Dashboard }) {
 				subtitle="Alle Positionen nach Anlageklasse im Nettovermögen"
 			/>
 			<CardBody>
-				<div className="sm:hidden">
+				<div className={holdings.netWorthMinor < 0 ? "" : "min-[900px]:hidden"}>
 					<BarList items={mobile} currency={dashboard.baseCurrency} />
 				</div>
-				<div className="hidden sm:block">
+				<div
+					className={
+						holdings.netWorthMinor < 0 ? "hidden" : "hidden min-[900px]:block"
+					}
+				>
 					<Sankey
 						leaves={holdings.leaves}
 						groups={holdings.groups}
