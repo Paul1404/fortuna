@@ -22,17 +22,43 @@ function lockKey(userId: string): string {
 export async function withCopilotOperationLock<T>(
 	userId: string,
 	operation: () => Promise<T>,
+	priority?: "chat" | AbortController,
 ): Promise<T> {
 	const client = await pool.connect();
 	let acquired = false;
 	let destroyed = false;
 	const key = lockKey(userId);
+	const onChat = (message: { channel: string; payload?: string }) => {
+		if (
+			priority instanceof AbortController &&
+			message.channel === "fortuna_chat" &&
+			message.payload === key
+		)
+			priority.abort();
+	};
+
 	try {
+		if (priority instanceof AbortController) {
+			client.on("notification", onChat);
+			await client.query("LISTEN fortuna_chat");
+		}
 		const result = await client.query<{ acquired: boolean }>(
 			"SELECT pg_try_advisory_lock($1::bigint) AS acquired",
 			[key],
 		);
 		acquired = result.rows[0]?.acquired === true;
+		if (!acquired && priority === "chat") {
+			// Only background classifiers listen. An interactive turn keeps its lock.
+			await client.query("SELECT pg_notify('fortuna_chat', $1)", [key]);
+			for (let i = 0; i < 20 && !acquired; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 75));
+				const retry = await client.query(
+					"SELECT pg_try_advisory_lock($1::bigint) AS acquired",
+					[key],
+				);
+				acquired = retry.rows[0]?.acquired === true;
+			}
+		}
 		if (!acquired) throw new CopilotOperationBusyError();
 		return await operation();
 	} finally {
@@ -49,7 +75,11 @@ export async function withCopilotOperationLock<T>(
 				}
 			}
 		} finally {
-			if (!destroyed) client.release();
+			if (priority instanceof AbortController) {
+				client.off("notification", onChat);
+				// Discard the LISTEN session so no subscriber returns to the pool.
+				if (!destroyed) client.release(true);
+			} else if (!destroyed) client.release();
 		}
 	}
 }

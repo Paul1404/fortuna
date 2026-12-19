@@ -25,7 +25,6 @@ import {
 	FinancialObservationUpdate,
 	FinancialProfileUpdate,
 	ForecastInput,
-	FxRateInput,
 	IdInput,
 	id,
 	isoDate,
@@ -61,6 +60,7 @@ import {
 import { psuPresenceFromHeaders } from "@/server/providers/bank/psu-presence";
 import * as accountsSvc from "@/server/services/accounts";
 import * as assetsSvc from "@/server/services/assets";
+import { fileAutomatically } from "@/server/services/automatic-categorisation";
 import * as brokerOrdersSvc from "@/server/services/broker-orders";
 import * as cashSvc from "@/server/services/cash";
 import * as cashflowSvc from "@/server/services/cashflow";
@@ -159,10 +159,7 @@ export const router = {
 			.handler(({ context, input }) =>
 				settingsSvc.updateSettings(context.user.id, input),
 			),
-		fxRates: authed.handler(() => settingsSvc.listFxRates()),
-		upsertFxRate: mutation
-			.input(FxRateInput)
-			.handler(({ input }) => settingsSvc.upsertFxRate(input)),
+		fxRates: authed.handler(() => settingsSvc.fxStatus()),
 	},
 
 	providerCredentials: {
@@ -443,6 +440,9 @@ export const router = {
 	desk: {
 		today: sessionRead.handler(({ context }) =>
 			deskSvc.deskToday(context.user.id),
+		),
+		fileAutomatically: mutation.handler(({ context }) =>
+			fileAutomatically(context.user.id),
 		),
 		fileCertain: mutation.handler(({ context }) =>
 			deskSvc.fileCertain(context.user.id),
@@ -901,6 +901,11 @@ export const router = {
 	},
 
 	connections: {
+		reconnect: mutation
+			.input(IdInput)
+			.handler(({ context, input }) =>
+				enableBankingSvc.reconnectBank(context.user.id, input.id),
+			),
 		list: authed.handler(({ context }) =>
 			connectionsSvc.listConnections(context.user.id),
 		),

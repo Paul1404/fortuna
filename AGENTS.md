@@ -87,6 +87,11 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - Every amount carries a currency. Aggregations convert through
   `FxTable` (`src/domain/fx.ts`) into the user's base currency and report
   currencies they could not convert instead of summing them.
+- FX reads share the ordered ECB publications in `ecb_days`. The server
+  downloads the public history on first use and after long gaps, then the
+  90-day feed on demand. Never send owner data or currency selections.
+  Use `FxTable.observation` for both conversions and freshness. A saved pair
+  wins on the same date. Never use a later publication or mix days for a cross.
 - Transactions are deduplicated per account by `external_id` when the source
   provides one and always by the content `fingerprint` (date, amount,
   currency, normalised description, counterparty IBAN). Re-importing a file
@@ -131,19 +136,23 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   Repeat decisions are applied without asking (the owner's choice,
   26.09.2026): `desk.fileCertain` (on the desk and after a bank import)
   writes every `certain` proposal to uncategorised, non-manual bookings as
-  `category_source = auto` and reports them with undo. `desk.unfile` clears
-  only rows still `auto`; `auto` is written solely with its category and
-  every other change also changes the source, so "still auto" means
-  "untouched". Rules and detection may overwrite `auto` like any non-manual
-  source, and an owner edit makes it `manual`. Guesses are never written:
-  they stay proposals until the owner confirms them, everything the owner
-  confirms becomes `manual`, and which merchant a pick belongs to is read
-  back from the database rather than taken from the request.
+  `category_source = auto` and reports them with undo.
+- The authenticated layout calls session-only `desk.fileAutomatically` on
+  entry, after bank or CSV import and each visible minute. Run deterministic
+  decisions first. For up to 20 remaining booked rows, use an isolated
+  tool-free turn with cleaned text, direction and local indexes only.
+  Accept only unique, certain matches to existing owner categories of the
+  right direction. Never feed source `ai` back into merchant history.
+  `ai_retry_at` leases a batch for 15 minutes across replicas and failures.
+  Successful reviews mark `ai_reviewed` even on abstention. Compare PostgreSQL
+  row versions before writing. Chat takes priority through the Copilot lock.
+  `desk.unfile` only clears untouched `auto` or `ai` categories. Undo and
+  explicit clearing leave a manual decision so the next pass respects it.
 - Filing a booking includes creating the category it needs. Every category
   picker in the review offers "Neue Kategorie" inline; sending the owner to
   Einstellungen loses the review and their place in it.
-- Where the deterministic tiers run out, the review is a conversation with Hr.
-  Körner, not a verdict. He may propose categories the owner does not have —
+- For remaining ambiguous cases the owner can consult Hr.
+  Körner. He may propose categories the owner does not have —
   with a short category list, mapping everything onto it is wrong far more
   often than admitting a new one is needed — and he may ask instead of guess;
   the owner answers and he continues on the same thread. Sessions are
@@ -154,8 +163,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   was first told but not what was decided since. Every open merchant gets
   either an assignment or a question, never nothing: permission to skip left
   the largest merchant untouched.
-  It runs only on a press (it spends a model call, so the procedure is
-  session-only), on an isolated tool-free thread that is never stored in
+  This interactive consultation remains session-only. It uses a separate
+  isolated tool-free thread that is never stored in
   `copilot_threads` and leaves no turns in the owner's chat, and it asks once
   per merchant rather than per booking. The answer is untrusted:
   `parseConsultation` keeps only merchants that were asked about, bounds and
@@ -537,6 +546,12 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   `providerAccountName` names it after the institution and only adds the
   product, the account type or a reference suffix when another account would
   otherwise carry the same name.
+  `connections.reconnect` renews an expired Enable Banking row under its
+  connection lock. Keep it expired and retryable until session exchange.
+  Each retry replaces the callback state. Clear session-specific account UIDs
+  only when activating the new session, in the same fenced transaction.
+  A linked account with no UID awaits a stable match. Retain its history and
+  report incomplete coverage instead of guessing when a reference is missing.
   Account UIDs are session-specific: when consent is renewed, match an existing
   Enable Banking account by `accounts.provider_account_ref` and currency before
   creating another account, and never let an older session reclaim it. That

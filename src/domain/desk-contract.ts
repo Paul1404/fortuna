@@ -89,7 +89,8 @@ export type DeskToday = {
  *   proposal that repeats a decision the owner already made (rule, recurring
  *   payment, merchant default, unbroken history) and nothing that rests on a
  *   guess. Idempotent; runs when the desk opens and after a bank import.
+ * - `desk.fileAutomatically` returns the IDs filed in a background batch.
  * - `desk.unfile`     session mutation, input `{ transactionIds: string[] }`:
  *   clears the category again on those rows that are still exactly as
- *   Hr. Körner filed them (source `auto`), and returns how many it cleared.
+ *   Hr. Körner filed them (source `auto` or `ai`), and returns how many it cleared.
  */

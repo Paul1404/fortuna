@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -65,6 +65,67 @@ function AppLayout() {
 			onError: () => toast.error("Rückgängig ging nicht"),
 		}),
 	);
+	const { mutateAsync: file } = useMutation(
+		orpc.desk.fileAutomatically.mutationOptions({
+			onSuccess: async (transactionIds) => {
+				if (!transactionIds.length) return;
+				toast(
+					transactionIds.length === 1
+						? "Hr. Körner hat 1 Buchung abgelegt"
+						: `Hr. Körner hat ${transactionIds.length} Buchungen abgelegt`,
+					{
+						duration: 30_000,
+						action: {
+							label: "Rückgängig",
+							onClick: () => unfileAfterSync.mutate({ transactionIds }),
+						},
+					},
+				);
+				await invalidate();
+			},
+		}),
+	);
+	const queryClient = useQueryClient();
+	useEffect(() => {
+		let running = false;
+		let queued = false;
+		let disposed = false;
+		const run = async () => {
+			if (disposed || document.hidden) return;
+			if (running) {
+				queued = true;
+				return;
+			}
+			queued = false;
+			running = true;
+			try {
+				await file(undefined);
+			} catch {
+				// The next visible pass retries. Sync and chat remain independent.
+			} finally {
+				running = false;
+				if (queued) void run();
+			}
+		};
+		const timer = setInterval(run, 60_000);
+		const unsubscribe = queryClient.getMutationCache().subscribe((event) => {
+			if (event.type !== "updated" || event.action.type !== "success") return;
+			const path = event.mutation.options.mutationKey?.[0];
+			if (
+				Array.isArray(path) &&
+				["imports.commit", "connections.sync", "connections.syncDue"].includes(
+					path.join("."),
+				)
+			)
+				void run();
+		});
+		void run();
+		return () => {
+			disposed = true;
+			clearInterval(timer);
+			unsubscribe();
+		};
+	}, [file, queryClient]);
 	const automaticSync = useMutation(
 		orpc.connections.syncDue.mutationOptions({
 			onSuccess: async (result) => {

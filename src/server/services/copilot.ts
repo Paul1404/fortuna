@@ -2390,8 +2390,10 @@ export async function streamCopilot(
 	traceId?: string,
 ) {
 	try {
-		return await withCopilotOperationLock(userId, () =>
-			streamCopilotWithLock(userId, input, onEvent, signal, traceId),
+		return await withCopilotOperationLock(
+			userId,
+			() => streamCopilotWithLock(userId, input, onEvent, signal, traceId),
+			"chat",
 		);
 	} catch (error) {
 		if (error instanceof CopilotOperationBusyError)
@@ -2420,6 +2422,7 @@ async function isolatedTurnWithLock(
 		prompt: string;
 		/** What the thread is for, in one line; categorisation when omitted. */
 		purpose?: string;
+		signal?: AbortSignal;
 	},
 ): Promise<{ threadId: string; text: string }> {
 	if (activeTurns.has(userId))
@@ -2438,6 +2441,7 @@ async function isolatedTurnWithLock(
 	let thread: string;
 	try {
 		client = await clientFor(userId);
+		input.signal?.throwIfAborted();
 		let threadId = input.threadId ?? null;
 		if (!threadId) {
 			const started = (await client.request("thread/start", {
@@ -2445,7 +2449,11 @@ async function isolatedTurnWithLock(
 				cwd: WORKSPACE_DIR,
 				approvalPolicy: "never",
 				sandbox: "read-only",
-				config: { features: { shell_tool: false, apps: false } },
+				config: {
+					features: { shell_tool: false, apps: false },
+					web_search: "disabled",
+				},
+				...(input.signal ? { ephemeral: true } : {}),
 				baseInstructions:
 					input.purpose ??
 					"You help sort personal bank bookings into categories. You answer with JSON only.",
@@ -2457,6 +2465,7 @@ async function isolatedTurnWithLock(
 			if (!threadId) throw new Error("Gespräch konnte nicht gestartet werden");
 		}
 		thread = threadId;
+		input.signal?.throwIfAborted();
 	} catch (error) {
 		if (activeTurns.get(userId) === claim) activeTurns.delete(userId);
 		throw error;
@@ -2465,17 +2474,20 @@ async function isolatedTurnWithLock(
 	const text = await new Promise<string>((resolve, reject) => {
 		let answer = "";
 		let turnId: string | null = null;
-		const timer = setTimeout(() => {
-			// Releasing the user while the turn still runs would let the next
-			// request start a second one beside it.
-			if (turnId)
-				void client
-					.request("turn/interrupt", { threadId: thread, turnId })
-					.catch(() => undefined);
-			cleanup();
-			activeTurns.delete(userId);
-			reject(new Error("Herr Körner hat zu lange gebraucht"));
-		}, 120_000);
+		const timer = setTimeout(
+			() => {
+				// Releasing the user while the turn still runs would let the next
+				// request start a second one beside it.
+				if (turnId)
+					void client
+						.request("turn/interrupt", { threadId: thread, turnId })
+						.catch(() => undefined);
+				cleanup();
+				activeTurns.delete(userId);
+				reject(new Error("Herr Körner hat zu lange gebraucht"));
+			},
+			input.signal ? 45_000 : 120_000,
+		);
 		const cleanup = client.onNotification((message) => {
 			const params = message.params as
 				| {
@@ -2487,12 +2499,16 @@ async function isolatedTurnWithLock(
 				| undefined;
 			if (params?.threadId !== thread) return;
 			if (message.method === "item/agentMessage/delta" && params.delta)
-				answer += params.delta;
+				answer += input.signal
+					? params.delta.slice(0, 8193 - answer.length)
+					: params.delta;
 			if (
 				message.method === "item/completed" &&
 				typeof params.item?.text === "string"
 			)
-				answer = params.item.text;
+				answer = input.signal
+					? params.item.text.slice(0, 8193)
+					: params.item.text;
 			if (message.method === "turn/completed") {
 				clearTimeout(timer);
 				cleanup();
@@ -2528,8 +2544,14 @@ async function isolatedTurnWithLock(
 			)
 			.then((result) => {
 				turnId = (result as { turn?: { id?: string } }).turn?.id ?? null;
+
 				if (activeTurns.get(userId)?.threadId === thread)
 					activeTurns.set(userId, { threadId: thread, turnId });
+				if (
+					input.signal?.aborted &&
+					activeTurns.get(userId)?.threadId === thread
+				)
+					void interruptLocalTurn(userId);
 			})
 			.catch((error) => {
 				clearTimeout(timer);
@@ -2561,4 +2583,34 @@ export async function isolatedTurn(
 			});
 		throw error;
 	}
+}
+
+export async function automaticAccess(userId: string) {
+	const connection = await connectionFor(userId);
+	return connection?.status === "active" && Boolean(connection.encryptedSecret);
+}
+
+export async function automaticTurn(
+	userId: string,
+	input: { instructions: string; prompt: string },
+) {
+	const controller = new AbortController();
+	return withCopilotOperationLock(
+		userId,
+		async () => {
+			const { signal } = controller;
+			signal.throwIfAborted();
+			signal.addEventListener(
+				"abort",
+				() => {
+					void interruptLocalTurn(userId);
+				},
+				{ once: true },
+			);
+			const result = await isolatedTurnWithLock(userId, { ...input, signal });
+			signal.throwIfAborted();
+			return result.text;
+		},
+		controller,
+	);
 }

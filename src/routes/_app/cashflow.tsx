@@ -120,7 +120,7 @@ function CashflowPage() {
 			{report.unconverted.length ? (
 				<p className="rounded-md border border-warning/30 bg-warning-bg px-3 py-2 text-xs text-warning">
 					Transaktionen in {report.unconverted.join(", ")} fehlen, weil kein
-					Wechselkurs hinterlegt ist.
+					Wechselkurs verfügbar ist.
 				</p>
 			) : null}
 			<StatRow className="xl:grid-cols-4">
@@ -480,7 +480,7 @@ function CashflowPage() {
 						) : null}
 						{forecast.unconverted.length ? (
 							<p className="col-span-full text-[11px] text-warning">
-								Nicht eingerechnet, weil kein Wechselkurs hinterlegt ist:{" "}
+								Nicht eingerechnet, weil kein Wechselkurs verfügbar ist:{" "}
 								{forecast.unconverted.join(", ")}.
 							</p>
 						) : null}

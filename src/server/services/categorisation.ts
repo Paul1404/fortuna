@@ -62,7 +62,7 @@ export type CategoryReview = {
 
 export async function categoryReview(
 	userId: string,
-	options: { limit?: number } = {},
+	options: { limit?: number; ids?: string[] } = {},
 ): Promise<CategoryReview> {
 	const [pending, priorRows, rules, ruleRows, merchantRows, recurringRows] =
 		await Promise.all([
@@ -70,6 +70,7 @@ export async function categoryReview(
 				where: and(
 					eq(transactions.userId, userId),
 					isNull(transactions.categoryId),
+					options.ids ? inArray(transactions.id, options.ids) : undefined,
 					isNull(transactions.transferGroupId),
 				),
 				with: { account: { columns: { name: true } } },
@@ -90,6 +91,7 @@ export async function categoryReview(
 					and(
 						eq(transactions.userId, userId),
 						isNotNull(transactions.categoryId),
+						sql`${transactions.categorySource} is distinct from 'ai'`,
 					),
 				)
 				.limit(EVIDENCE_LIMIT),

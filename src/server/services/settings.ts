@@ -1,9 +1,11 @@
 import { ORPCError } from "@orpc/server";
-import { desc, eq } from "drizzle-orm";
+import { eq, lte } from "drizzle-orm";
+import { todayIso } from "@/domain/dates";
 import { FxTable } from "@/domain/fx";
 import { HIDEABLE_NAV_ITEMS } from "@/lib/navigation";
 import { db } from "@/server/db";
 import { fxRates, userSettings } from "@/server/db/schema";
+import { exchangeHistory } from "./ecb";
 
 export type Settings = {
 	baseCurrency: string;
@@ -53,30 +55,16 @@ export async function updateSettings(
 	return getSettings(userId);
 }
 
-/** All FX rates, loaded once per request into an in-memory table. */
 export async function loadFxTable(): Promise<FxTable> {
-	const rows = await db.select().from(fxRates);
-	return new FxTable(
-		rows.map((r) => ({
-			date: r.date,
-			base: r.base,
-			quote: r.quote,
-			rate: r.rate,
-		})),
-	);
+	const [saved, history] = await Promise.all([
+		db.select().from(fxRates).where(lte(fxRates.date, todayIso())),
+		exchangeHistory(),
+	]);
+	return new FxTable(saved, history.days);
 }
-
-export async function listFxRates(): Promise<
-	{ date: string; base: string; quote: string; rate: number; source: string }[]
-> {
-	const rows = await db.select().from(fxRates).orderBy(desc(fxRates.date));
-	return rows.map((r) => ({
-		date: r.date,
-		base: r.base,
-		quote: r.quote,
-		rate: r.rate,
-		source: r.source,
-	}));
+export async function fxStatus() {
+	const { days, failed } = await exchangeHistory();
+	return { date: days.at(-1)?.date ?? null, failed };
 }
 
 export async function upsertFxRate(input: {

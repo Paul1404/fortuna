@@ -3,6 +3,20 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.67.1 - 2026-12-19
+
+- Mit „Erneut verbinden“ öffnen Sie bei einer abgelaufenen Bankfreigabe direkt die Anmeldung Ihrer Bank. Konten und bisherige Umsätze bleiben erhalten. Nach einem Abbruch können Sie es an derselben Stelle erneut versuchen.
+
+## 0.67.0 - 2026-12-19
+
+- Hr. Körner ordnet neue und bisher offene Buchungen automatisch zu. Nach Ihren Regeln und bisherigen Entscheidungen nutzt er bei bestehender Verbindung die KI. Unklare Fälle bleiben unter Umsätze offen.
+- Sie können automatische Zuordnungen rückgängig machen. Bewusst geleerte Kategorien bleiben offen.
+
+## 0.66.0 - 2026-12-19
+
+- Fortuna ruft Wechselkurse automatisch von der Europäischen Zentralbank ab. In den Einstellungen sehen Sie den letzten Kursstand.
+- Für frühere Beträge gilt der letzte bis zum Stichtag veröffentlichte Kurs. Das funktioniert auch zwischen zwei Fremdwährungen. Bereits gespeicherte Kurse bleiben erhalten.
+
 ## 0.65.9 - 2026-12-19
 
 - Auf schmalen Bildschirmen bleiben Datumsfelder im Formular. Bankverbindungen zeigen Institut, Status und Aktionen untereinander. Vorgefüllte Geldbeträge verwenden ein Dezimalkomma.
