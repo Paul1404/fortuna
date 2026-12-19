@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.68.3 - 2026-12-19
+
+- Teilen sich mehrere Verträge eine Zahlung, zählen Fixkosten und Prognose sie nur einmal. Die Prognose berücksichtigt auch Pausen zwischen den Verträgen und die gewählten Konten.
+- Nach Vertragsende entfällt die Zahlung automatisch in der Vorschau und bei der Berechnung der Rücklage. Über das Gehalt bezahlte Beiträge bleiben dort ebenfalls außen vor.
+- Wenn Sie eine Zahlung deaktivieren, bleibt der laufende Vertrag mit seinem vereinbarten Betrag sichtbar. Auch beim Bearbeiten bleibt die Verknüpfung erhalten.
+
 ## 0.68.2 - 2026-12-19
 
 - Fortuna erkennt wiederkehrende Zahlungen schon beim ersten Bankabgleich und auch dann, wenn die Bank nur Vormerkungen endgültig bucht.
