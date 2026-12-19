@@ -1007,6 +1007,8 @@ export const transactions = pgTable(
 		categorySource: categorySourceEnum("category_source"),
 		offlineFiled: boolean("offline_filed").default(false).notNull(),
 		aiReviewed: boolean("ai_reviewed").default(false).notNull(),
+		aiAttempts: integer("ai_attempts").default(0).notNull(),
+		aiReviewedAt: timestamp("ai_reviewed_at", { withTimezone: true }),
 		aiRetryAt: timestamp("ai_retry_at", { withTimezone: true }),
 		type: transactionTypeEnum("type").default("payment").notNull(),
 		status: transactionStatusEnum("status").default("booked").notNull(),

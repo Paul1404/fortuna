@@ -12,7 +12,7 @@ import { reservePot } from "@/domain/progress";
 import { db } from "@/server/db";
 import { categories, contracts, transactions } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { categoryReview } from "./categorisation";
+import { categoryReview, decisionReview } from "./categorisation";
 import { listObservations } from "./hr-koerner";
 import { dataQuality } from "./insights";
 import { investmentPlan } from "./investment-advice";
@@ -42,7 +42,10 @@ export async function fileCertain(
 	userId: string,
 	offline = false,
 ): Promise<DeskFiled> {
-	const review = await categoryReview(userId, { limit: FILE_LIMIT });
+	const review = await categoryReview(userId, {
+		limit: FILE_LIMIT,
+		mode: "automatic",
+	});
 	if (review.certain.length && (await bankSyncInProgress(userId)))
 		return { count: 0, transactionIds: [], summary: [] };
 	return fileReviewed(userId, review, offline);
@@ -97,6 +100,7 @@ export async function fileReviewed(
 							transactions.id,
 							rows.map((row) => row.id),
 						),
+						eq(transactions.status, "booked"),
 						isNull(transactions.categoryId),
 						isNull(transactions.transferGroupId),
 						sql`${transactions.type} <> 'transfer'`,
@@ -171,33 +175,51 @@ export async function unfile(
 
 export async function deskToday(userId: string): Promise<DeskToday> {
 	const today = todayIso();
-	const [review, observationRows, quality, invest, worth, contractRows] =
-		await Promise.all([
-			categoryReview(userId),
-			listObservations(userId),
-			dataQuality(userId),
-			investmentPlan(userId),
-			currentNetWorthInput(userId),
-			db
-				.select({
-					id: contracts.id,
-					name: contracts.name,
-					accountId: contracts.accountId,
-					status: contracts.status,
-					startDate: contracts.startDate,
-					endDate: contracts.endDate,
-					cancellationDate: contracts.cancellationDate,
-					renewalDate: contracts.renewalDate,
-					noticePeriodDays: contracts.noticePeriodDays,
-				})
-				.from(contracts)
-				.where(eq(contracts.userId, userId)),
-		]);
+	const [
+		review,
+		[queue],
+		observationRows,
+		quality,
+		invest,
+		worth,
+		contractRows,
+	] = await Promise.all([
+		decisionReview(userId),
+		db
+			.select({
+				all: sql<number>`count(*)::int`,
+				pending: sql<number>`count(*) filter(where ${transactions.status} = 'pending')::int`,
+			})
+			.from(transactions)
+			.where(
+				and(
+					eq(transactions.userId, userId),
+					isNull(transactions.categoryId),
+					isNull(transactions.transferGroupId),
+					sql`${transactions.type} <> 'transfer'`,
+				),
+			),
+		listObservations(userId),
+		dataQuality(userId),
+		investmentPlan(userId),
+		currentNetWorthInput(userId),
+		db
+			.select({
+				id: contracts.id,
+				name: contracts.name,
+				accountId: contracts.accountId,
+				status: contracts.status,
+				startDate: contracts.startDate,
+				endDate: contracts.endDate,
+				cancellationDate: contracts.cancellationDate,
+				renewalDate: contracts.renewalDate,
+				noticePeriodDays: contracts.noticePeriodDays,
+			})
+			.from(contracts)
+			.where(eq(contracts.userId, userId)),
+	]);
 	const baseCurrency = worth.input.baseCurrency;
 
-	// Everything still uncategorised. Normally the certain proposals have
-	// just been filed and what is left is the owner's to decide; counting all
-	// of them keeps the figure honest if the desk is read before filing ran.
 	const open = [...review.certain, ...review.uncertain, ...review.unknown];
 	const bookings = {
 		open: open.length + review.remaining,
@@ -250,6 +272,10 @@ export async function deskToday(userId: string): Promise<DeskToday> {
 
 	return {
 		asOf: today,
+		filing: {
+			pending: queue.pending,
+			automatic: Math.max(0, queue.all - queue.pending - bookings.open),
+		},
 		baseCurrency,
 		tasks,
 		investmentOpportunity: investmentOpportunity(

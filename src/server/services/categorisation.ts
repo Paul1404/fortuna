@@ -20,7 +20,7 @@ import {
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import { providerErrorClass } from "@/server/provider-errors";
-import { isolatedTurn } from "./copilot";
+import { automaticAccess, isolatedTurn } from "./copilot";
 import { loadRules } from "./rules";
 
 /**
@@ -60,19 +60,37 @@ export type CategoryReview = {
 	remaining: number;
 };
 
+export async function decisionReview(userId: string) {
+	const enabled = await automaticAccess(userId);
+	return categoryReview(userId, { mode: enabled ? "decisions" : "booked" });
+}
+
 export async function categoryReview(
 	userId: string,
-	options: { limit?: number; ids?: string[] } = {},
+	options: {
+		limit?: number;
+		ids?: string[];
+		mode?: "decisions" | "booked" | "automatic";
+	} = {},
 ): Promise<CategoryReview> {
+	const scope = and(
+		eq(transactions.userId, userId),
+		isNull(transactions.categoryId),
+		isNull(transactions.transferGroupId),
+		options.ids ? inArray(transactions.id, options.ids) : undefined,
+		options.mode ? eq(transactions.status, "booked") : undefined,
+		options.mode ? sql`${transactions.type} <> 'transfer'` : undefined,
+		options.mode === "decisions"
+			? sql`(${transactions.categorySource} = 'manual' or ${transactions.aiReviewed})`
+			: undefined,
+		options.mode === "automatic"
+			? sql`${transactions.categorySource} is distinct from 'manual'`
+			: undefined,
+	);
 	const [pending, priorRows, rules, ruleRows, merchantRows, recurringRows] =
 		await Promise.all([
 			db.query.transactions.findMany({
-				where: and(
-					eq(transactions.userId, userId),
-					isNull(transactions.categoryId),
-					options.ids ? inArray(transactions.id, options.ids) : undefined,
-					isNull(transactions.transferGroupId),
-				),
+				where: scope,
 				with: { account: { columns: { name: true } } },
 				orderBy: (row, { desc }) => [desc(row.bookingDate)],
 				limit: options.limit ?? REVIEW_LIMIT,
@@ -94,6 +112,7 @@ export async function categoryReview(
 						sql`${transactions.categorySource} is distinct from 'ai'`,
 					),
 				)
+				.orderBy(sql`${transactions.bookingDate} desc`, transactions.id)
 				.limit(EVIDENCE_LIMIT),
 			loadRules(userId),
 			db
@@ -119,13 +138,7 @@ export async function categoryReview(
 	const [{ count } = { count: 0 }] = await db
 		.select({ count: sql<number>`count(*)::int` })
 		.from(transactions)
-		.where(
-			and(
-				eq(transactions.userId, userId),
-				isNull(transactions.categoryId),
-				isNull(transactions.transferGroupId),
-			),
-		);
+		.where(scope);
 
 	const categoryRows = await db
 		.select({ id: categories.id, name: categories.name })
@@ -387,6 +400,7 @@ export async function consultCategorisation(
 		sessionId?: string | null;
 		merchant?: string;
 		answer?: string;
+		decisions?: boolean;
 		resolved?: string[];
 	},
 ): Promise<ConsultResult> {
@@ -408,7 +422,9 @@ export async function consultCategorisation(
 			message: "Das Gespräch ist abgelaufen. Frag Hr. Körner noch einmal.",
 		});
 
-	const review = await categoryReview(userId);
+	const review = input.decisions
+		? await decisionReview(userId)
+		: await categoryReview(userId);
 	const open = [...review.unknown, ...review.uncertain];
 	const byMerchant = new Map<
 		string,

@@ -146,12 +146,18 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - The layout calls session-only `desk.fileAutomatically` on entry, after bank
   or CSV import and each visible minute. The worker runs the same service
   every five minutes. Run deterministic
-  decisions first. For up to 20 remaining booked rows, use an isolated
-  tool-free turn with cleaned text, direction and local indexes only.
-  Accept only unique, certain matches to existing owner categories of the
-  right direction. Never feed source `ai` back into merchant history.
-  `ai_retry_at` leases a batch for 15 minutes across replicas and failures.
-  Successful reviews mark `ai_reviewed` even on abstention. Compare PostgreSQL
+  decisions first. Each isolated tool-free turn takes up to 20 booked rows,
+  ordered by availability. The worker runs up to three batches per pass.
+  Send cleaned business context, direction and local indexes only. Accept
+  a unique certain index or a validated German newCategory, never a model
+  direction. Lock the booking before creating a category in the same transaction.
+  Serialize creation and reuse names per owner and direction. Never feed source
+  ai back into merchant history. ai_retry_at leases a batch for 15 minutes.
+  ai_attempts and ai_reviewed_at record completed reviews. Abstentions retry
+  after one hour and then one day. ai_reviewed ends the cycle. Changed booking
+  evidence resets it through the database trigger. Category creation or renaming
+  reopens exhausted rows of that direction. Keep pending and queued rows out
+  of desk decisions and available in the full transaction review. Compare PostgreSQL
   row versions before writing. Chat takes priority through the Copilot lock.
   `desk.unfile` only clears untouched `auto` or `ai` categories. Undo and
   explicit clearing leave a manual decision so the next pass respects it.
