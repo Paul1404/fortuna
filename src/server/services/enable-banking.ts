@@ -891,7 +891,11 @@ async function completeEnableBankingConnectionLocked(
 			tx
 				.update(bankConnections)
 				.set({
-					status: "error",
+					status:
+						failure instanceof EnableBankingApiError &&
+						[401, 403].includes(failure.status)
+							? "expired"
+							: "error",
 					// The state value was rotated moments ago, so the callback's own
 					// message can no longer find this row. Say it here instead: the
 					// approval did succeed and only the first read failed.
@@ -954,13 +958,18 @@ export async function failEnableBankingConnection(
 	}
 }
 
+export class BackgroundBudgetExceeded extends Error {}
+
+export function remainingReads(reads: number[], now: number) {
+	return reads.filter((at) => at > now - 86400000);
+}
+
 export async function syncEnableBankingConnection(
 	userId: string,
 	id: string,
 	fence: BankSyncFence,
 	presence: PsuPresence | null = null,
 ) {
-	const fetcher = fetchWithFence(fence.signal);
 	let stage = "connection_lookup";
 	try {
 		const connection = await db.query.bankConnections.findFirst({
@@ -971,6 +980,16 @@ export async function syncEnableBankingConnection(
 		});
 		if (!connection?.encryptedSecret)
 			throw new Error("Bankverbindung ist nicht aktiv");
+		const remaining = connection.consentExpiresAt
+			? connection.consentExpiresAt.getTime() - Date.now()
+			: 180000;
+		if (remaining <= 0) throw new Error("Bankfreigabe abgelaufen");
+		const fetcher = fetchWithFence(
+			AbortSignal.any([
+				fence.signal,
+				AbortSignal.timeout(Math.min(180000, remaining)),
+			]),
+		);
 		stage = "credential_load";
 		const credential = await credentialFor(userId);
 		// Reads the owner is present for are not counted against the bank's
@@ -1000,6 +1019,19 @@ export async function syncEnableBankingConnection(
 			sentPsuHeaders: psuHeaders ? Object.keys(psuHeaders).join(",") : "none",
 			attended: Boolean(psuHeaders),
 		});
+		// Every headerless path (including metadata fallback and the first read)
+		// spends a slot before I/O. The connection lock serializes reservations.
+		if (!psuHeaders) {
+			const now = Date.now();
+			const reads = remainingReads(connection.backgroundReads, now);
+			if (reads.length >= 4) throw new BackgroundBudgetExceeded();
+			await withBankSyncFenceTransaction(fence, (tx) =>
+				tx
+					.update(bankConnections)
+					.set({ backgroundReads: [...reads, now] })
+					.where(eq(bankConnections.id, id)),
+			);
+		}
 		stage = "session_decode";
 		const stored = storedSession(connection.encryptedSecret);
 		if (!stored) throw new Error("Bankfreigabe noch nicht abgeschlossen");
@@ -1210,24 +1242,26 @@ export async function syncEnableBankingConnection(
 				fetcher,
 				psuHeaders,
 			);
-			const enriched = await enrichEnableBankingTransactions(
-				credential,
-				uid,
-				rawTransactions,
-				(row) => {
-					const purpose = transactionDescription(
-						row,
-						text(details.name)?.trim().toLowerCase(),
+			const enriched = !psuHeaders
+				? rawTransactions
+				: await enrichEnableBankingTransactions(
+						credential,
+						uid,
+						rawTransactions,
+						(row) => {
+							const purpose = transactionDescription(
+								row,
+								text(details.name)?.trim().toLowerCase(),
+							);
+							return (
+								purpose === NO_PURPOSE ||
+								/^ABRECHNUNG KARTE$/i.test(purpose) ||
+								(!bankTransactionDetails(row).purpose && !text(row.note))
+							);
+						},
+						fetcher,
+						psuHeaders,
 					);
-					return (
-						purpose === NO_PURPOSE ||
-						/^ABRECHNUNG KARTE$/i.test(purpose) ||
-						(!bankTransactionDetails(row).purpose && !text(row.note))
-					);
-				},
-				fetcher,
-				psuHeaders,
-			);
 			const mapped = mapTransactions(
 				enriched,
 				uid,

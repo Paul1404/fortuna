@@ -27,3 +27,15 @@ export function safeProviderMessage(error: unknown, fallback: string): string {
 	const status = providerHttpStatus(error);
 	return status ? `${fallback} (HTTP ${status}).` : `${fallback}.`;
 }
+
+// Share one deadline across the MCP handshake, reads and shutdown.
+export function boundedRead() {
+	const deadline = AbortSignal.timeout(60000);
+	return (input: string | URL | Request, init?: RequestInit) =>
+		fetch(input, {
+			...init,
+			signal: init?.signal
+				? AbortSignal.any([deadline, init.signal])
+				: deadline,
+		});
+}

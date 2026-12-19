@@ -38,16 +38,20 @@ const FILE_LIMIT = 2_000;
  * itself re-checks that the row is still uncategorised, so a concurrent edit
  * by the owner always wins.
  */
-export async function fileCertain(userId: string): Promise<DeskFiled> {
+export async function fileCertain(
+	userId: string,
+	offline = false,
+): Promise<DeskFiled> {
 	const review = await categoryReview(userId, { limit: FILE_LIMIT });
 	if (review.certain.length && (await bankSyncInProgress(userId)))
 		return { count: 0, transactionIds: [], summary: [] };
-	return fileReviewed(userId, review);
+	return fileReviewed(userId, review, offline);
 }
 
 export async function fileReviewed(
 	userId: string,
 	review: Awaited<ReturnType<typeof categoryReview>>,
+	offline = false,
 ) {
 	const picks = review.certain.filter(
 		(row) => row.suggestion?.certain === true,
@@ -85,7 +89,7 @@ export async function fileReviewed(
 		for (const [categoryId, rows] of byCategory) {
 			const updated = await tx
 				.update(transactions)
-				.set({ categoryId, categorySource: "auto" })
+				.set({ categoryId, categorySource: "auto", offlineFiled: offline })
 				.where(
 					and(
 						eq(transactions.userId, userId),
@@ -151,7 +155,7 @@ export async function unfile(
 	if (transactionIds.length === 0) return { cleared: 0 };
 	const rows = await db
 		.update(transactions)
-		.set({ categoryId: null, categorySource: "manual" })
+		.set({ categoryId: null, categorySource: "manual", offlineFiled: false })
 		.where(
 			and(
 				eq(transactions.userId, userId),
@@ -262,4 +266,42 @@ export async function deskToday(userId: string): Promise<DeskToday> {
 		lazyCash: lazy,
 		reservePot: reservePot(invest.bankCashMinor, reserve),
 	};
+}
+
+function pendingFiling(userId: string) {
+	return and(
+		eq(transactions.userId, userId),
+		eq(transactions.offlineFiled, true),
+		inArray(transactions.categorySource, ["auto", "ai"]),
+		isNull(transactions.transferGroupId),
+		sql`${transactions.type} <> 'transfer'`,
+	);
+}
+export function pendingFilings(userId: string) {
+	return db
+		.select({
+			id: transactions.id,
+			date: transactions.bookingDate,
+			description: transactions.description,
+			category: categories.name,
+			amountMinor: transactions.amountMinor,
+			currency: transactions.currency,
+		})
+		.from(transactions)
+		.innerJoin(
+			categories,
+			and(
+				eq(categories.id, transactions.categoryId),
+				eq(categories.userId, userId),
+			),
+		)
+		.where(pendingFiling(userId))
+		.orderBy(transactions.bookingDate, transactions.id)
+		.limit(100);
+}
+export async function acceptFilings(userId: string, ids: string[]) {
+	await db
+		.update(transactions)
+		.set({ offlineFiled: false })
+		.where(and(pendingFiling(userId), inArray(transactions.id, ids)));
 }

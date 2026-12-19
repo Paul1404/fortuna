@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.69.0 - 2026-12-19
+
+- Fortuna aktualisiert Bankkonten, Depot, Remise, Kataster und Wechselkurse auch bei geschlossenem Browser. Für Bankabrufe im Hintergrund gelten die Limits der Bank.
+- Hr. Körner erkennt regelmäßige Zahlungen, prüft die Liquidität und ordnet Buchungen auch nach der Abmeldung zu. Im Dashboard können Sie diese Zuordnungen einzeln prüfen und rückgängig machen.
+- Unter „Hr. Körner“ sehen Sie den zuletzt im Hintergrund berechneten Saldo der vergangenen sieben Tage und des Vormonats. Der Wochenbericht lässt sich in den Einstellungen abschalten.
+
 ## 0.68.4 - 2026-12-19
 
 - Gespeicherte Vertragsdokumente und abgeschlossene Chats bleiben auch dann als erfolgreich bestätigt, wenn Fortuna temporäre Dateien erst später löschen kann.

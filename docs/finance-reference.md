@@ -53,10 +53,11 @@ write path and therefore participate in categorisation, cashflow and net worth.
 - `financial_profiles` stores the owner's goal (name, amount, date), savings
   rate, minimum reserve, reserve months and target split (equity, bonds,
   cash, other), next to Hr. Körner's alert preferences.
+- `scalable_market_closes` holds indicative observations separately from booked balances.
 - Unused since 0.59.0 and kept only until the owner confirms their drop:
   `budgets`, `scenarios`, `scenario_rules`, `account_projections`,
   `securities`, `security_prices`, `investment_positions`,
-  `scalable_market_closes`, `investment_sync_runs`, `investment_policies`,
+  `investment_sync_runs`, `investment_policies`,
   `instrument_profiles` and `investment_decisions`. Nothing reads or writes
   them.
 

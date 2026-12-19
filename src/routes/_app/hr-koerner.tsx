@@ -138,6 +138,7 @@ function Evidence({ observation }: { observation: Observation }) {
 }
 
 function KoernerPage() {
+	const { data: saved } = useQuery(orpc.hrKoerner.savedReports.queryOptions());
 	const { data: observations } = useSuspenseQuery(
 		orpc.hrKoerner.observations.queryOptions(),
 	);
@@ -327,6 +328,28 @@ function KoernerPage() {
 				</details>
 			) : null}
 			<RecapHistory />
+			{saved?.some(
+				(row) => row.task === "month" || profile.weeklyReportEnabled,
+			) ? (
+				<details className="text-sm text-text-secondary">
+					<summary className="cursor-pointer pointer-coarse:min-h-11">
+						Zuletzt im Hintergrund berechnete Überschüsse
+					</summary>
+					{saved.map(({ report: r, task, completedAt }) =>
+						r &&
+						completedAt &&
+						(task === "month" || profile.weeklyReportEnabled) ? (
+							<p key={task} className="mt-2">
+								{task === "month"
+									? `${germanMonthName(r.period)} ${r.period.slice(0, 4)}`
+									: `Sieben Tage bis ${f.date(r.period)}`}{" "}
+								<Money amountMinor={r.netMinor} currency={r.currency} /> (Stand{" "}
+								{f.dateTime(completedAt)})
+							</p>
+						) : null,
+					)}
+				</details>
+			) : null}
 			{profile.weeklyReportEnabled ? (
 				<Card>
 					<CardHeader

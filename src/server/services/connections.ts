@@ -10,11 +10,13 @@ import { logger } from "@/server/logger";
 import { EnableBankingApiError } from "@/server/providers/bank/enable-banking-client";
 import type { PsuPresence } from "@/server/providers/bank/psu-presence";
 import {
+	BackgroundBudgetExceeded,
 	canRenewBankConsent,
 	ENABLE_BANKING_RATE_LIMIT_RETRY_MS,
 	EnableBankingSyncError,
 	hasEnableBankingAccounts,
 	hasEnableBankingSession,
+	remainingReads,
 	syncEnableBankingConnection,
 } from "./enable-banking";
 import type { BankSyncFence } from "./sync-coalescing";
@@ -28,17 +30,14 @@ import {
 
 export type ConnectionRow = Omit<
 	BankConnection,
-	"encryptedSecret" | "providerConnectionId"
+	"encryptedSecret" | "providerConnectionId" | "backgroundReads"
 > & {
 	accountCount: number;
 	canSync: boolean;
 	canReconnect: boolean;
 };
 
-// Nothing but the owner's own browser starts a sync, so a read carrying PSU
-// presence headers is one the bank may serve without limit and Fortuna can
-// refresh often. A bank that rejects those headers counts every read against
-// four a day, so that case is paced to last a day instead.
+// A bank that rate-limits presence headers also gets the slower cadence.
 export const PRESENT_SYNC_INTERVAL_MS = 5 * 60 * 1_000;
 export const UNATTENDED_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1_000;
 export const AUTOMATIC_SYNC_ERROR_RETRY_MS = 60 * 60 * 1_000;
@@ -115,6 +114,7 @@ function publicRow(c: BankConnection, accountCount: number): ConnectionRow {
 	// belongs in an API response.
 	const {
 		encryptedSecret: _secret,
+		backgroundReads: _reads,
 		providerConnectionId: _providerConnectionId,
 		...rest
 	} = c;
@@ -272,7 +272,12 @@ async function runConnectionSync(
 	});
 	if (!connection)
 		throw new ORPCError("NOT_FOUND", { message: "Verbindung nicht gefunden" });
-	if (!connection.encryptedSecret || connection.status === "disconnected")
+	if (
+		!connection.encryptedSecret ||
+		connection.status === "disconnected" ||
+		connection.status === "expired" ||
+		connection.status === "pending"
+	)
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Die Verbindung ist nicht aktiv",
 		});
@@ -295,6 +300,13 @@ async function runConnectionSync(
 			return await syncEnableBankingConnection(userId, id, fence, presence);
 		} catch (err) {
 			const failure = err instanceof EnableBankingSyncError ? err.cause : err;
+			if (failure instanceof BackgroundBudgetExceeded)
+				throw new ORPCError("TOO_MANY_REQUESTS", {
+					message: "Das Tageslimit für Hintergrundabrufe ist erreicht.",
+				});
+			const expired =
+				failure instanceof EnableBankingApiError &&
+				[401, 403].includes(failure.status);
 			logger.warn("Enable Banking sync failed", {
 				event: "connection.sync.failed",
 				provider: "enable-banking",
@@ -336,8 +348,10 @@ async function runConnectionSync(
 				tx
 					.update(bankConnections)
 					.set({
-						status: "error",
-						lastError: message,
+						status: expired ? "expired" : "error",
+						lastError: expired
+							? "Bankzugriff abgelehnt. Bitte erneut verbinden."
+							: message,
 						automaticRetryAt: rateLimited
 							? new Date(Date.now() + AUTOMATIC_SYNC_RATE_LIMIT_RETRY_MS)
 							: null,
@@ -417,12 +431,16 @@ export async function syncDueConnections(
 	const expiredCount = expiredResults.filter(
 		(result) => result.status === "fulfilled" && result.value,
 	).length;
-	const due = connections.filter((connection) =>
-		isAutomaticSyncDue(
-			connection,
-			now,
-			automaticSyncInterval(connection, presence),
-		),
+	const due = connections.filter(
+		(connection) =>
+			connection.provider === "enable-banking" &&
+			(presence ||
+				remainingReads(connection.backgroundReads, now.getTime()).length < 4) &&
+			isAutomaticSyncDue(
+				connection,
+				now,
+				automaticSyncInterval(connection, presence),
+			),
 	);
 	const settled = await Promise.allSettled(
 		due.map((connection) =>
@@ -440,6 +458,9 @@ export async function syncDueConnections(
 							});
 							return (
 								current !== undefined &&
+								(presence ||
+									remainingReads(current.backgroundReads, Date.now()).length <
+										4) &&
 								isAutomaticSyncDue(
 									current,
 									new Date(),

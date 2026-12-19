@@ -558,7 +558,8 @@ export function ConnectionsPanel({
 					action={
 						<Badge
 							variant={
-								hostedStatus.status === "error"
+								hostedStatus.status === "error" ||
+								hostedStatus.status === "expired"
 									? "negative"
 									: hostedStatus.status === "active" ||
 											scalableStatus.status === "active"
@@ -568,7 +569,8 @@ export function ConnectionsPanel({
 											: "default"
 							}
 						>
-							{hostedStatus.status === "error"
+							{hostedStatus.status === "error" ||
+							hostedStatus.status === "expired"
 								? "Fehler"
 								: hostedStatus.status === "active"
 									? "Verbunden"
@@ -609,7 +611,11 @@ export function ConnectionsPanel({
 							<Button
 								type="button"
 								variant="outline"
-								disabled={syncHosted.isPending || hostedStatus.syncing}
+								disabled={
+									hostedStatus.status === "expired" ||
+									syncHosted.isPending ||
+									hostedStatus.syncing
+								}
 								onClick={() => syncHosted.mutate(undefined)}
 							>
 								<RefreshCw />{" "}
@@ -701,6 +707,7 @@ export function ConnectionsPanel({
 						<p
 							className={
 								hostedStatus.status === "error" ||
+								hostedStatus.status === "expired" ||
 								(!hostedStatus.lastError && scalableStatus.status === "error")
 									? "text-negative"
 									: "text-warning"
@@ -751,8 +758,20 @@ export function ConnectionsPanel({
 					title="Kataster"
 					subtitle="Hosting-Kosten, Abrechnung und Marge direkt in Fortuna"
 					action={
-						<Badge variant={katasterStatus.configured ? "positive" : "default"}>
-							{katasterStatus.configured ? "verbunden" : "nicht verbunden"}
+						<Badge
+							variant={
+								katasterStatus.status === "expired"
+									? "negative"
+									: katasterStatus.configured
+										? "positive"
+										: "default"
+							}
+						>
+							{katasterStatus.status === "expired"
+								? "Abgelaufen"
+								: katasterStatus.configured
+									? "verbunden"
+									: "nicht verbunden"}
 						</Badge>
 					}
 				/>
@@ -872,8 +891,20 @@ export function ConnectionsPanel({
 					title="Remise"
 					subtitle="Verkaufsbestand automatisch als Sachwerte übernehmen"
 					action={
-						<Badge variant={remiseStatus.configured ? "positive" : "default"}>
-							{remiseStatus.configured ? "verbunden" : "nicht verbunden"}
+						<Badge
+							variant={
+								remiseStatus.status === "expired"
+									? "negative"
+									: remiseStatus.configured
+										? "positive"
+										: "default"
+							}
+						>
+							{remiseStatus.status === "expired"
+								? "Abgelaufen"
+								: remiseStatus.configured
+									? "verbunden"
+									: "nicht verbunden"}
 						</Badge>
 					}
 				/>
@@ -903,7 +934,9 @@ export function ConnectionsPanel({
 								<Button
 									type="button"
 									onClick={() => syncRemise.mutate({})}
-									disabled={syncRemise.isPending}
+									disabled={
+										syncRemise.isPending || remiseStatus.status === "expired"
+									}
 								>
 									<RefreshCw /> Abgleichen
 								</Button>

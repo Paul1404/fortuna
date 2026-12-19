@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import { externalConnections } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import {
+	boundedRead,
 	providerErrorClass,
 	providerHttpStatus,
 	safeProviderMessage,
@@ -110,7 +111,10 @@ async function loadSummary(baseUrl: string, token: string) {
 	const client = new Client({ name: "fortuna", version: "0.8.0" });
 	const transport = new StreamableHTTPClientTransport(
 		new URL("/api/mcp", `${baseUrl}/`),
-		{ requestInit: { headers: { authorization: `Bearer ${token}` } } },
+		{
+			fetch: boundedRead(),
+			requestInit: { headers: { authorization: `Bearer ${token}` } },
+		},
 	);
 	try {
 		await client.connect(transport);
@@ -121,8 +125,11 @@ async function loadSummary(baseUrl: string, token: string) {
 	} catch (error) {
 		if (error instanceof KatasterConnectionError) throw error;
 		// The MCP client puts the provider's response body in its message.
-		throw new KatasterConnectionError(
-			safeProviderMessage(error, "Kataster ist nicht erreichbar"),
+		throw Object.assign(
+			new KatasterConnectionError(
+				safeProviderMessage(error, "Kataster ist nicht erreichbar"),
+			),
+			{ status: providerHttpStatus(error) },
 		);
 	} finally {
 		await client.close().catch(() => undefined);
@@ -151,7 +158,12 @@ export async function getKatasterStatus(userId: string) {
 
 export async function getKatasterSummary(userId: string) {
 	const row = await findConnection(userId);
-	if (!row?.encryptedSecret || row.status === "disconnected") {
+	if (
+		!row?.encryptedSecret ||
+		row.status === "disconnected" ||
+		row.status === "expired" ||
+		row.status === "pending"
+	) {
 		return { configured: false as const };
 	}
 	const baseUrl = normalizeBaseUrl(row.clientId ?? DEFAULT_KATASTER_URL);
@@ -179,7 +191,12 @@ export async function getKatasterSummary(userId: string) {
 				: safeProviderMessage(error, "Kataster ist nicht erreichbar");
 		await db
 			.update(externalConnections)
-			.set({ status: "error", lastError: message.slice(0, 200) })
+			.set({
+				status: [401, 403].includes(providerHttpStatus(error) ?? 0)
+					? "expired"
+					: "error",
+				lastError: message.slice(0, 200),
+			})
 			.where(
 				and(
 					eq(externalConnections.id, row.id),

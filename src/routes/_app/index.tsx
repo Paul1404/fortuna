@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, MessageCircleMore } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import {
 	useChatFileDrop,
 	useCopilotChat,
 } from "@/components/copilot-chat";
-import { DeskSections, FiledNote } from "@/components/desk";
+import { DeskSections, FiledNote, OfflineFilings } from "@/components/desk";
 import { DeskRecapCard } from "@/components/desk-recap";
 import { NetWorthHero } from "@/components/net-worth-hero";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,9 @@ function Desk() {
 	// One conversation for the card and the phone's sheet, so a question
 	// asked in one is answered in the other.
 	const chat = useCopilotChat();
+	const { data: attention } = useQuery(
+		orpc.desk.providerAttention.queryOptions(),
+	);
 	const [chatOpen, setChatOpen] = useState(false);
 	const nw = dashboard.netWorth;
 	const f = useFormat();
@@ -99,6 +102,15 @@ function Desk() {
 				</>
 			)}
 			<DeskRecapCard />
+			{attention ? (
+				<p className="text-sm text-text-secondary">
+					Mindestens eine Datenquelle konnte nicht aktualisiert werden.{" "}
+					<Link className="text-brand underline" to="/settings/data-sources">
+						Verbindungen prüfen
+					</Link>
+				</p>
+			) : null}
+			<OfflineFilings />
 			<FiledNote />
 			<DeskSections today={today}>
 				{hasAnything && !dashboard.providerHistoryGap && history.length > 1 ? (

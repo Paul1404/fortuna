@@ -105,19 +105,25 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - A policy or insurance surrender value is a factual asset represented by its
   own `investment` account and linked from the contract. Never attach its
   projection to an unrelated cash, current, or investment account.
-- The authenticated app layout silently calls `connections.syncDue` once when
-  it mounts. Nothing else starts a bank sync: there is no cron, so every read
-  happens while the owner is in the app. Fortuna therefore forwards the
-  browser's PSU presence headers, which PSD2 exempts from the four-reads-a-day
-  limit on background access. A connection whose bank accepts those headers is
-  due again after five minutes; one whose bank rejects them falls back to six
-  hours so four reads cover the day. The service coalesces concurrent manual
+- The production Nitro plugin runs the server worker even without a browser.
+  Set `FORTUNA_AUTOMATION=off` to stop it on all replicas. Keep the owner lock
+  and durable per-task deadlines in `automation_jobs`. Never schedule trading,
+  transfers, consent, interactive login, chat or simulated prices. Attachment
+  expiry still belongs to the Fleet cleanup job.
+- The authenticated layout still calls `connections.syncDue` on mount.
+  Only real foreground requests may forward PSU presence. Headerless reads
+  reserve one of four rolling 24-hour slots per connection before provider I/O,
+  including callback and metadata fallback. The worker checks every five
+  minutes, with six hours between successful unattended reads. A foreground
+  request with supported headers is due after five minutes. Preserve
+  `offline_filed` with the category write so review and undo survive restarts.
+  The service coalesces concurrent manual
   and automatic syncs in-process and holds a PostgreSQL session advisory lock
   per connection across sync, callback and disconnect/remove operations. Bank
   writes check the connection's fence epoch in their transaction, and lock loss
   aborts provider HTTP reads. Expired consent is not used. After a failed sync,
   automatic retries wait an hour; the manual Abgleichen action remains
-  available immediately. Never log the PSU address or agent, a provider
+  available within the provider budget. Never log the PSU address or agent, a provider
   response body or credentials — only a safe error class and HTTP status.
 - The batch review groups by merchant and direction: one decision for all of a
   merchant's open bookings, with the individual rows one click away. Fifteen
@@ -137,8 +143,9 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   26.09.2026): `desk.fileCertain` (on the desk and after a bank import)
   writes every `certain` proposal to uncategorised, non-manual bookings as
   `category_source = auto` and reports them with undo.
-- The authenticated layout calls session-only `desk.fileAutomatically` on
-  entry, after bank or CSV import and each visible minute. Run deterministic
+- The layout calls session-only `desk.fileAutomatically` on entry, after bank
+  or CSV import and each visible minute. The worker runs the same service
+  every five minutes. Run deterministic
   decisions first. For up to 20 remaining booked rows, use an isolated
   tool-free turn with cleaned text, direction and local indexes only.
   Accept only unique, certain matches to existing owner categories of the
@@ -292,7 +299,7 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   colour flash: the owner wants the plain figure moving. Reduced motion shows
   the real values only. A holding's value and gain tick from one path
   (`LiveValueCells`), never two. The
-  separate daily close is captured only on a visit after 22:15 Berlin with
+  separate daily close is captured by the worker after 22:15 Berlin with
   complete fresh data; a missing day remains missing.
 - A Scalable sync failure is classified by `classifyScalableSyncFailure`
   into a code that is safe to log and a sentence that tells the owner what to
@@ -494,7 +501,7 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
     flagged for missing bookings or asked for an account link.
 - Unused since 0.59.0 and dropped only after the owner confirms: `budgets`,
   `scenarios`, `scenario_rules`, `account_projections`, `securities`,
-  `security_prices`, `investment_positions`, `scalable_market_closes`,
+  `security_prices`, `investment_positions`,
   `investment_sync_runs`, `investment_policies`, `instrument_profiles`,
   `investment_decisions`. Their Drizzle definitions stay (marked) so no
   migration is generated; nothing reads or writes them.
@@ -666,8 +673,9 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   decisions suppressed, honor snooze dates, and never interpret payments as
   proof of product usage or physical ownership. Monetary profile values carry
   their original currency; do not compare them after a base-currency change
-  until the owner updates the profile. In-app review runs on authenticated
-  visits and after imported bank or Scalable data, not as an unattended job.
+  until the owner updates the profile. Review runs on visits, after
+  imports and in the background. The worker refreshes
+  enabled weekly and monthly figures without marking reports or findings read.
   The reserve observation compares liquid cash with `requiredReserve`, not
   the bare minimum.
 - Permanent contract documents are AES-256-GCM encrypted before they leave the
