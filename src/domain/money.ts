@@ -179,3 +179,13 @@ export function percentChange(from: number, to: number): number | null {
 	if (from === 0) return null;
 	return ((to - from) / Math.abs(from)) * 100;
 }
+
+export function annualisedReturn(
+	costMinor: number | null,
+	valueMinor: number,
+	days: number | null,
+): number | null {
+	if (!costMinor || costMinor <= 0 || !days || days < 30 || valueMinor < 0)
+		return null;
+	return ((valueMinor / costMinor) ** (365 / days) - 1) * 100;
+}

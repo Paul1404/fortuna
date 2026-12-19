@@ -7,7 +7,6 @@ import { AssetValueDialog } from "@/components/asset-value-dialog";
 import { Donut } from "@/components/charts/donut";
 import { PageHeader } from "@/components/page-header";
 import {
-	annualisedReturn,
 	InlineAddRow,
 	SectionHeader,
 	SettledGroup,
@@ -21,7 +20,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { daysBetween, todayIso } from "@/domain/dates";
-import { percentChange } from "@/domain/money";
+import { annualisedReturn, percentChange } from "@/domain/money";
 import { splitSettled } from "@/domain/settlement";
 import { Money, useFormat } from "@/lib/format";
 import {
@@ -164,6 +163,12 @@ function AssetsPage() {
 					navigate({ search: key === "all" ? {} : { sheet: key } })
 				}
 			/>
+			{active.some((a) => a.currency !== settings.baseCurrency) ? (
+				<p className="text-xs text-text-muted">
+					Die Summen der Reiter und die Zwischensummen enthalten nur Sachwerte
+					in {settings.baseCurrency}.
+				</p>
+			) : null}
 			<div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
 				<div className="space-y-4">
 					{sections.size === 0 && addingIn !== "__new" ? (
@@ -313,7 +318,9 @@ function AssetRowButton({
 	const pa = annualisedReturn(
 		a.acquisitionCostMinor,
 		a.currentValueMinor,
-		a.acquisitionDate ? daysBetween(a.acquisitionDate, todayIso()) : null,
+		a.acquisitionDate
+			? daysBetween(a.acquisitionDate, a.disposedAt ?? todayIso())
+			: null,
 	);
 	return (
 		<SheetRow

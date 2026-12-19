@@ -394,17 +394,7 @@ function snapshotInputAt(data: Loaded, date: string): NetWorthInput {
 	};
 }
 
-/**
- * True when a connected broker depot makes every change figure meaningless.
- *
- * `snapshotAt` deliberately attaches a provider snapshot only to today: a
- * broker reading is an observation of now, not a price series that can be
- * back-cast. Every earlier snapshot therefore excludes the depot while today's
- * includes it, so subtracting the two yields the depot's entire value and
- * labels it as growth — "+120.000 € in 1 Tag", and the same number again for
- * the week, the month and the year. Any page showing a delta, a growth rate or
- * a history chart has to ask this first and say why the figure is missing.
- */
+/** Full totals cannot be compared to dates without broker readings. */
 export function providerHistoryGap(snapshot: NetWorthBreakdown): boolean {
 	return snapshot.providerBreakdown.length > 0;
 }
@@ -434,13 +424,9 @@ export async function netWorthHistory(
 	months = 24,
 ): Promise<NetWorthHistoryPoint[]> {
 	const data = await loadHistories(userId);
-	const today = todayIso();
-	const start = addMonths(today, -months);
-	const points: NetWorthHistoryPoint[] = [];
-	for (const m of monthRange(start, today)) {
-		const date = minIso(endOfMonth(`${m}-01`), today);
+	return monthEnds(months, todayIso()).map((date) => {
 		const s = snapshotAt(data, date);
-		points.push({
+		return {
 			date,
 			netWorthMinor: s.netWorthMinor,
 			totalAssetsMinor: s.totalAssetsMinor,
@@ -450,9 +436,36 @@ export async function netWorthHistory(
 			investmentsMinor: s.investmentsMinor,
 			physicalMinor: s.physicalMinor,
 			receivablesMinor: s.receivablesMinor,
-		});
+		};
+	});
+}
+
+function monthEnds(months: number, today: string) {
+	return monthRange(addMonths(today, -months), today).map((m) =>
+		minIso(endOfMonth(`${m}-01`), today),
+	);
+}
+
+// Keep manually tracked accounts on both sides, including a linked account
+// that the provider replaces only in today's full balance sheet.
+export async function comparableHistory(userId: string, months: number) {
+	const data = await loadHistories(userId);
+	const today = todayIso();
+	const current = snapshotAt(data, today);
+	const history: NetWorthBreakdown[] = [];
+	for (const date of monthEnds(months, today)) {
+		const input = snapshotInputAt(data, date);
+		if (
+			!history.length &&
+			!input.accounts.length &&
+			!input.assets.length &&
+			!input.receivables?.length &&
+			!input.liabilities.length
+		)
+			continue;
+		history.push(computeNetWorth({ ...input, providerAccounts: [] }));
 	}
-	return points;
+	return { current, history };
 }
 
 export async function netWorthAt(

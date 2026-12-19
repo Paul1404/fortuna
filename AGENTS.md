@@ -81,6 +81,13 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   (`/settings/data-sources`); the bank and Remise callbacks redirect there. A
   cash account's spend and count forms sit on its account page; there is no
   Bargeld page. "Liquide Mittel" is the one word for cash-like money.
+- The Vermögen chart uses `comparableHistory` for both totals and changes.
+  Keep provider readings out of every plotted date, including today. A linked
+  manual account stays on the same basis throughout. Current totals still use
+  the provider. Start coverage at the first dated input, including a known
+  zero, and require two sampled dates for a comparison.
+- Cashflow filters pending bookings and transfers before FX conversion.
+  An unpriced booking contributes neither an amount nor a transaction count.
 - Money is stored and computed as integer minor units (`*_minor` columns,
   `bigint` mode number). Never use floats for amounts. Quantities and unit
   prices are `numeric`.

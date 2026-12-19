@@ -252,7 +252,8 @@ function CashflowPage() {
 					<CardBody>
 						{report.categories.length ? (
 							<BarList
-								items={report.categories.slice(0, 10).map((c) => {
+								className="max-h-112 overflow-y-auto p-1"
+								items={report.categories.map((c) => {
 									const prev = prevByCat.get(c.categoryId) ?? 0;
 									const pct = percentChange(prev, c.amountMinor);
 									return {

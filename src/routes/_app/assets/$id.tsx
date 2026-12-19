@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { daysBetween, todayIso } from "@/domain/dates";
-import { percentChange } from "@/domain/money";
+import { annualisedReturn, percentChange } from "@/domain/money";
 import { Money, useFormat } from "@/lib/format";
 import {
 	amount,
@@ -101,13 +101,11 @@ function AssetDetail() {
 	const heldDays = asset.acquisitionDate
 		? daysBetween(asset.acquisitionDate, asset.disposedAt ?? todayIso())
 		: null;
-	const annualised =
-		pct !== null && heldDays && heldDays > 30 && asset.acquisitionCostMinor
-			? ((asset.currentValueMinor / asset.acquisitionCostMinor) **
-					(365 / heldDays) -
-					1) *
-				100
-			: null;
+	const annualised = annualisedReturn(
+		asset.acquisitionCostMinor,
+		asset.currentValueMinor,
+		heldDays,
+	);
 
 	return (
 		<div className="space-y-5">
@@ -201,7 +199,7 @@ function AssetDetail() {
 					detail={
 						<span className="text-text-muted">
 							{pct === null ? "" : f.percent(pct)}
-							{annualised !== null ? ` · ${f.percent(annualised)} p.a.` : ""}
+							{annualised !== null ? `, ${f.percent(annualised)} p. a.` : ""}
 						</span>
 					}
 				/>

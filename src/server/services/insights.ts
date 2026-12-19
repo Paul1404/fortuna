@@ -3,11 +3,7 @@ import * as accountsSvc from "./accounts";
 import * as assetsSvc from "./assets";
 import * as contractsSvc from "./contracts";
 import * as liabilitiesSvc from "./liabilities";
-import {
-	currentNetWorth,
-	netWorthHistory,
-	providerHistoryGap,
-} from "./net-worth";
+import { comparableHistory, providerHistoryGap } from "./net-worth";
 import * as receivablesSvc from "./receivables";
 import { getSettings, loadFxTable } from "./settings";
 
@@ -27,21 +23,12 @@ export async function recapReport(
 		mode: "totals" | "change";
 	},
 ) {
-	const [history, current] = await Promise.all([
-		netWorthHistory(userId, input.months),
-		currentNetWorth(userId),
-	]);
-	const firstMeaningful = history.find(
-		(row) => row.totalAssetsMinor !== 0 || row.totalLiabilitiesMinor !== 0,
-	);
-	const meaningfulHistory = firstMeaningful
-		? history.filter((row) => row.date >= firstMeaningful.date)
-		: [];
+	const { history, current } = await comparableHistory(userId, input.months);
+	const first = history[0];
 	const stride =
 		input.interval === "monthly" ? 1 : input.interval === "quarterly" ? 3 : 12;
-	const sampled = meaningfulHistory.filter(
-		(_, index) =>
-			index % stride === 0 || index === meaningfulHistory.length - 1,
+	const sampled = history.filter(
+		(_, index) => index % stride === 0 || index === history.length - 1,
 	);
 	const value = (row: (typeof history)[number]) =>
 		({
@@ -60,25 +47,26 @@ export async function recapReport(
 					: 0
 				: value(row),
 	}));
-	const oldest = meaningfulHistory[0]?.date ?? null;
+	const oldest = first?.date ?? null;
 	const historyDays = oldest ? daysBetween(oldest, current.date) : 0;
 	return {
 		...input,
 		baseCurrency: current.baseCurrency,
 		points,
 		current,
-		// The depot only enters the series on the day it is first read, so the
-		// last step is its whole value and "Veränderung" would report it as one.
+		unconverted: Array.from(
+			new Set(sampled.flatMap((row) => row.unconvertedCurrencies)),
+		),
 		providerHistoryGap: providerHistoryGap(current),
 		// The period the owner picked is not the period the chart covers: the
 		// series starts at the first month with any data, so "10 Jahre" on an
 		// eight-month-old dataset is an eight-month change wearing a ten-year
 		// label.
-		coveredFrom: meaningfulHistory[0]?.date ?? null,
-		coveredMonths: meaningfulHistory.length,
+		coveredFrom: first?.date ?? null,
+		coveredMonths: history.length,
 		maturity: {
 			historyDays,
-			chartReady: historyDays >= 7,
+			chartReady: points.length >= 2,
 			growthReady: historyDays >= 30,
 		},
 	};
