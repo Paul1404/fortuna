@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import * as v from "valibot";
 import { todayIso } from "@/domain/dates";
 import {
@@ -34,6 +34,14 @@ const REMISE_SCOPE = "remise:read offline_access";
 
 type PendingSecret = {
 	kind: "pending";
+	previous?: Pick<
+		ExternalConnection,
+		| "clientId"
+		| "providerConnectionId"
+		| "status"
+		| "encryptedSecret"
+		| "lastError"
+	>;
 	codeVerifier: string;
 	redirectUri: string;
 };
@@ -115,6 +123,12 @@ function tokenSecret(payload: Record<string, unknown>, previous?: TokenSecret) {
 	} satisfies TokenSecret;
 }
 
+function attemptId(row: ExternalConnection) {
+	return createHash("sha256")
+		.update(row.providerConnectionId ?? row.id)
+		.digest("hex");
+}
+
 export async function getRemiseConnectionStatus(userId: string) {
 	const row = await db.query.externalConnections.findFirst({
 		where: and(
@@ -138,6 +152,7 @@ export async function getRemiseConnectionStatus(userId: string) {
 	}
 	return {
 		configured,
+		attempt: row?.status === "pending" ? attemptId(row) : null,
 		status: row?.status ?? null,
 		lastSyncAt: row?.lastSyncAt ?? null,
 		lastError: row?.lastError ?? null,
@@ -148,6 +163,12 @@ export async function getRemiseConnectionStatus(userId: string) {
 export async function beginRemiseConnection(
 	userId: string,
 ): Promise<{ redirectUrl: string }> {
+	const current = await db.query.externalConnections.findFirst({
+		where: and(
+			eq(externalConnections.userId, userId),
+			eq(externalConnections.provider, PROVIDER),
+		),
+	});
 	const redirectUri = `${publicBaseUrl()}/api/integrations/remise/callback`;
 	const registration = await fetch(
 		`${REMISE_ORIGIN}/api/auth/oauth2/register`,
@@ -180,28 +201,59 @@ export async function beginRemiseConnection(
 		.update(codeVerifier)
 		.digest("base64url");
 	const pending: PendingSecret = { kind: "pending", codeVerifier, redirectUri };
-	await db
-		.insert(externalConnections)
-		.values({
-			userId,
-			provider: PROVIDER,
-			providerConnectionId: state,
-			clientId: registered.client_id,
-			status: "pending",
-			encryptedSecret: encryptSecret(JSON.stringify(pending)),
-			lastError: null,
-		})
-		.onConflictDoUpdate({
-			target: [externalConnections.userId, externalConnections.provider],
-			set: {
-				providerConnectionId: state,
-				clientId: registered.client_id,
-				status: "pending",
-				encryptedSecret: encryptSecret(JSON.stringify(pending)),
-				lastError: null,
-				updatedAt: new Date(),
-			},
-		});
+	// A retry carries only the original session, never another pending envelope.
+	if (current?.encryptedSecret) {
+		const {
+			clientId,
+			providerConnectionId,
+			status,
+			encryptedSecret,
+			lastError,
+		} = current;
+		if (status === "pending") {
+			pending.previous = (
+				JSON.parse(decryptSecret(encryptedSecret)) as PendingSecret
+			).previous;
+		} else if (status !== "disconnected") {
+			pending.previous = {
+				clientId,
+				providerConnectionId,
+				status,
+				encryptedSecret,
+				lastError,
+			};
+		}
+	}
+	const values = {
+		providerConnectionId: state,
+		clientId: registered.client_id,
+		status: "pending" as const,
+		encryptedSecret: encryptSecret(JSON.stringify(pending)),
+		lastError: null,
+	};
+	const [saved] = current
+		? await db
+				.update(externalConnections)
+				.set(values)
+				.where(
+					and(
+						eq(externalConnections.id, current.id),
+						current.encryptedSecret === null
+							? isNull(externalConnections.encryptedSecret)
+							: eq(
+									externalConnections.encryptedSecret,
+									current.encryptedSecret,
+								),
+						eq(externalConnections.status, current.status),
+					),
+				)
+				.returning({ id: externalConnections.id })
+		: await db
+				.insert(externalConnections)
+				.values({ userId, provider: PROVIDER, ...values })
+				.onConflictDoNothing()
+				.returning({ id: externalConnections.id });
+	if (!saved) throw new Error("Die Remise-Verbindung hat sich geändert");
 	const query = new URLSearchParams({
 		client_id: registered.client_id,
 		redirect_uri: redirectUri,
@@ -258,45 +310,82 @@ export async function completeRemiseConnection(state: string, code: string) {
 			"Remise-Freigabe konnte nicht übernommen werden",
 		),
 	);
-	const [activated] = await db
-		.update(externalConnections)
-		.set({
-			providerConnectionId: connection.clientId,
-			status: "active",
-			encryptedSecret: encryptSecret(JSON.stringify(tokens)),
-			lastError: null,
-		})
-		.where(
-			and(
-				eq(externalConnections.id, connection.id),
-				eq(externalConnections.providerConnectionId, state),
-				eq(externalConnections.status, "pending"),
-			),
-		)
-		.returning({ id: externalConnections.id });
-	if (!activated) throw new Error("Die Remise-Freigabe ist nicht mehr gültig");
-	return syncRemiseConnection(connection.userId);
+	// A retry or disconnect during exchange also cancels the inventory read.
+	await pendingConnection(state);
+	const snapshot = await loadSnapshot(tokens.accessToken);
+	return db.transaction(async (tx) => {
+		const [activated] = await tx
+			.update(externalConnections)
+			.set({
+				providerConnectionId: connection.clientId,
+				lastSyncAt: new Date(),
+				status: "active",
+				encryptedSecret: encryptSecret(JSON.stringify(tokens)),
+				lastError: null,
+			})
+			.where(
+				and(
+					eq(externalConnections.id, connection.id),
+					eq(externalConnections.providerConnectionId, state),
+					eq(externalConnections.status, "pending"),
+				),
+			)
+			.returning({ id: externalConnections.id });
+		if (!activated)
+			throw new Error("Die Remise-Freigabe ist nicht mehr gültig");
+		return applySnapshot(connection.userId, snapshot, tx);
+	});
 }
 
-/**
- * The state value travels through the browser, so this only marks a connection
- * that is still waiting for its callback, and stores a fixed message rather
- * than anything the redirect carried.
- */
-export async function failRemiseConnection(state: string, message: string) {
+async function abandonRemiseAttempt(
+	row: ExternalConnection,
+	message: string | null,
+) {
+	if (!row.encryptedSecret) return;
+	const pending = JSON.parse(
+		decryptSecret(row.encryptedSecret),
+	) as PendingSecret;
+	if (pending.kind !== "pending") return;
 	await db
 		.update(externalConnections)
-		.set({
-			status: "error",
-			lastError: message.slice(0, 200),
-		})
+		.set(
+			pending.previous ?? {
+				status: message ? "error" : "disconnected",
+				lastError: message,
+				encryptedSecret: null,
+				providerConnectionId: null,
+				clientId: null,
+			},
+		)
 		.where(
 			and(
-				eq(externalConnections.provider, PROVIDER),
-				eq(externalConnections.providerConnectionId, state),
-				inArray(externalConnections.status, ["pending", "error"]),
+				eq(externalConnections.id, row.id),
+				eq(externalConnections.status, "pending"),
+				eq(externalConnections.encryptedSecret, row.encryptedSecret),
 			),
 		);
+}
+
+export async function cancelRemiseConnection(userId: string, attempt: string) {
+	const row = await db.query.externalConnections.findFirst({
+		where: and(
+			eq(externalConnections.provider, PROVIDER),
+			eq(externalConnections.userId, userId),
+			eq(externalConnections.status, "pending"),
+		),
+	});
+	if (row && attemptId(row) === attempt) await abandonRemiseAttempt(row, null);
+}
+
+export async function failRemiseConnection(state: string, message: string) {
+	const row = await db.query.externalConnections.findFirst({
+		where: and(
+			eq(externalConnections.provider, PROVIDER),
+			eq(externalConnections.providerConnectionId, state),
+			eq(externalConnections.status, "pending"),
+		),
+	});
+	if (row) await abandonRemiseAttempt(row, message);
 }
 
 function currentSession(connection: ExternalConnection) {

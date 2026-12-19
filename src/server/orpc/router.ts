@@ -226,6 +226,11 @@ export const router = {
 		connect: mutation.handler(({ context }) =>
 			remiseSvc.beginRemiseConnection(context.user.id),
 		),
+		cancel: mutation
+			.input(v.object({ attempt: v.pipe(v.string(), v.length(64)) }))
+			.handler(({ context, input }) =>
+				remiseSvc.cancelRemiseConnection(context.user.id, input.attempt),
+			),
 		sync: mutation.handler(({ context }) =>
 			remiseSvc.syncRemiseConnection(context.user.id),
 		),

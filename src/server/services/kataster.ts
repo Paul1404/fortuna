@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
 import { db } from "@/server/db";
@@ -33,10 +33,10 @@ const marginSchema = v.object({
 	totalMarginCents: v.number(),
 });
 const overviewSchema = v.object({
-	assetStatus: v.record(v.string(), v.number()),
-	openIncidents: v.number(),
+	assetStatus: v.optional(v.record(v.string(), v.number())),
+	openIncidents: v.optional(v.number()),
 	resources: v.number(),
-	workerAlive: v.boolean(),
+	workerAlive: v.optional(v.boolean()),
 });
 const readinessSchema = v.object({
 	period: v.string(),
@@ -220,34 +220,33 @@ export async function storeKatasterConnection(
 	const token = input.token.trim();
 	if (token.length < 24)
 		throw new KatasterConnectionError("Das Kataster-Token ist zu kurz");
+	const prior = await findConnection(userId);
 	const summary = await loadSummary(baseUrl, token);
-	await db
+	const values = {
+		providerConnectionId: new URL("/api/mcp", baseUrl).href,
+		clientId: baseUrl,
+		status: "active" as const,
+		encryptedSecret: encryptSecret(
+			JSON.stringify({ token } satisfies KatasterSecret),
+		),
+		lastSyncAt: new Date(),
+		lastError: null,
+	};
+	const [saved] = await db
 		.insert(externalConnections)
-		.values({
-			userId,
-			provider: PROVIDER,
-			providerConnectionId: new URL("/api/mcp", `${baseUrl}/`).toString(),
-			clientId: baseUrl,
-			status: "active",
-			encryptedSecret: encryptSecret(
-				JSON.stringify({ token } satisfies KatasterSecret),
-			),
-			lastSyncAt: new Date(),
-			lastError: null,
-		})
+		.values({ userId, provider: PROVIDER, ...values })
 		.onConflictDoUpdate({
 			target: [externalConnections.userId, externalConnections.provider],
-			set: {
-				providerConnectionId: new URL("/api/mcp", `${baseUrl}/`).toString(),
-				clientId: baseUrl,
-				status: "active",
-				encryptedSecret: encryptSecret(
-					JSON.stringify({ token } satisfies KatasterSecret),
-				),
-				lastSyncAt: new Date(),
-				lastError: null,
-			},
-		});
+			set: values,
+			setWhere: prior?.encryptedSecret
+				? eq(externalConnections.encryptedSecret, prior.encryptedSecret)
+				: isNull(externalConnections.encryptedSecret),
+		})
+		.returning({ id: externalConnections.id });
+	if (!saved)
+		throw new KatasterConnectionError(
+			"Die Kataster-Verbindung hat sich geändert",
+		);
 	return { configured: true, baseUrl, period: summary.period };
 }
 
