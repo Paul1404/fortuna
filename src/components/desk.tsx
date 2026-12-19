@@ -128,7 +128,13 @@ type Opened = { kind: "review" } | { kind: "invest" };
  * The investment opportunity opens from the liquidity card, outside the
  * decision list.
  */
-export function DeskSections({ today }: { today: DeskToday }) {
+export function DeskSections({
+	today,
+	children,
+}: {
+	today: DeskToday;
+	children?: React.ReactNode;
+}) {
 	const [opened, setOpened] = useState<Opened | null>(null);
 	const tasks = today.tasks;
 	const visibleObservationIds = useMemo(
@@ -147,6 +153,7 @@ export function DeskSections({ today }: { today: DeskToday }) {
 	return (
 		<>
 			<TodayCard tasks={tasks} currency={today.baseCurrency} onOpen={open} />
+			{children}
 			<LiquidityCard
 				today={today}
 				onInvest={
