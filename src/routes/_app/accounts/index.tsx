@@ -1,6 +1,15 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import {
+	Banknote,
+	ChartNoAxesCombined,
+	ChevronRight,
+	CreditCard,
+	Landmark,
+	PiggyBank,
+	Plus,
+	Wallet,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -37,6 +46,18 @@ import {
 import { ACCOUNT_TYPE_LABELS, SYNC_STATUS_LABELS } from "@/lib/labels";
 import { orpc } from "@/lib/orpc";
 import { ACCOUNT_TYPES } from "@/lib/schemas";
+
+function AccountIcon({ type }: { type: (typeof ACCOUNT_TYPES)[number] }) {
+	const Icon = {
+		cash: Banknote,
+		current: Landmark,
+		savings: PiggyBank,
+		credit_card: CreditCard,
+		investment: ChartNoAxesCombined,
+		wallet: Wallet,
+	}[type];
+	return <Icon aria-hidden className="size-4 shrink-0 text-brand" />;
+}
 
 export const Route = createFileRoute("/_app/accounts/")({
 	loader: ({ context }) =>
@@ -107,6 +128,7 @@ function AccountsPage() {
 										params={{ id: a.id }}
 										className="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-surface-sunken/50 focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
 									>
+										<AccountIcon type={a.type} />
 										<span className="min-w-0 flex-1">
 											<span className="block break-words text-sm font-medium text-text">
 												{a.name}
@@ -170,31 +192,44 @@ function AccountsPage() {
 											}
 										>
 											<TableCell>
-												<span className="font-medium text-text">{a.name}</span>
-												<span className="block break-words text-[11px] text-text-muted">
-													{a.institution}
-													{a.iban ? (
-														<span className="ml-2 break-all font-mono">
-															{a.iban.replace(/(.{4})/g, "$1 ").trim()}
+												<div className="flex items-center gap-3">
+													<AccountIcon type={a.type} />
+													<div className="min-w-0 wrap-anywhere">
+														<span className="font-medium text-text">
+															{a.name}
 														</span>
-													) : null}
-												</span>
+														<span className="block break-words text-[11px] text-text-muted">
+															{a.institution}
+															{a.iban ? (
+																<span className="ml-2 break-all font-mono">
+																	{a.iban.replace(/(.{4})/g, "$1 ").trim()}
+																</span>
+															) : null}
+														</span>
+													</div>
+												</div>
 											</TableCell>
 											<TableCell className="hidden text-text-secondary md:table-cell">
 												{ACCOUNT_TYPE_LABELS[a.type]}
 											</TableCell>
 											<TableCell className="hidden lg:table-cell">
-												<Badge
-													variant={
-														a.syncStatus === "synced"
-															? "positive"
-															: a.syncStatus === "error"
-																? "negative"
-																: "default"
-													}
-												>
-													{SYNC_STATUS_LABELS[a.syncStatus]}
-												</Badge>
+												{a.syncStatus === "manual" ? (
+													<span className="text-xs text-text-muted">
+														{SYNC_STATUS_LABELS[a.syncStatus]}
+													</span>
+												) : (
+													<Badge
+														variant={
+															a.syncStatus === "synced"
+																? "positive"
+																: a.syncStatus === "error"
+																	? "negative"
+																	: "default"
+														}
+													>
+														{SYNC_STATUS_LABELS[a.syncStatus]}
+													</Badge>
+												)}
 											</TableCell>
 											<TableCell className="hidden font-mono text-xs text-text-muted lg:table-cell">
 												{a.lastTransactionDate
@@ -263,31 +298,34 @@ function AccountsPage() {
 									search={{ page: 1 }}
 									className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 outline-none hover:bg-surface-sunken/50 focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
 								>
-									<span className="min-w-0 flex-1 basis-48">
-										<span className="flex flex-wrap items-center gap-2">
-											<span className="break-words text-sm font-medium text-text">
-												{depot.label}
+									<span className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+										<AccountIcon type="investment" />
+										<span className="min-w-0">
+											<span className="flex flex-wrap items-center gap-2">
+												<span className="break-words text-sm font-medium text-text">
+													{depot.label}
+												</span>
+												<Badge
+													variant={
+														depot.status === "active" ? "positive" : "warning"
+													}
+												>
+													{depot.status === "active"
+														? "Aktiv"
+														: depot.status === "disconnected"
+															? "Getrennt"
+															: "Prüfen"}
+												</Badge>
 											</span>
-											<Badge
-												variant={
-													depot.status === "active" ? "positive" : "warning"
-												}
-											>
-												{depot.status === "active"
-													? "Aktiv"
-													: depot.status === "disconnected"
-														? "Getrennt"
-														: "Prüfen"}
-											</Badge>
-										</span>
-										<span className="mt-0.5 block break-words text-xs text-text-muted">
-											{depot.method === "cli"
-												? "Automatisch"
-												: "Manuell importiert"}
-											,{" "}
-											{depot.lastSyncAt
-												? `Abgleich ${f.dateTime(depot.lastSyncAt)}`
-												: "ohne Abgleich"}{" "}
+											<span className="mt-0.5 block break-words text-xs text-text-muted">
+												{depot.method === "cli"
+													? "Automatisch"
+													: "Manuell importiert"}
+												,{" "}
+												{depot.lastSyncAt
+													? `Abgleich ${f.dateTime(depot.lastSyncAt)}`
+													: "ohne Abgleich"}{" "}
+											</span>
 										</span>
 									</span>
 									<span className="flex max-w-full flex-wrap justify-end gap-x-5 gap-y-2 text-right">

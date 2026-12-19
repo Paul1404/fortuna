@@ -208,13 +208,14 @@ function DepotDetail() {
 					<CardHeader
 						title="Kryptowert im Depot"
 						subtitle="Im Depotwert enthalten. Einzelpositionen liegen nicht vor."
+						action={
+							<Money
+								className="text-lg"
+								amountMinor={account.cryptoValueMinor}
+								currency={account.currency}
+							/>
+						}
 					/>
-					<p className="px-4 pb-4">
-						<Money
-							amountMinor={account.cryptoValueMinor}
-							currency={account.currency}
-						/>
-					</p>
 				</Card>
 			) : null}
 			{account.lastError ? (

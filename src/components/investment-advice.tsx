@@ -11,7 +11,6 @@ import { AmountInput } from "@/components/ui/input";
 import {
 	BUCKET_LABELS,
 	BUCKETS,
-	describeSplit,
 	type TargetSplit,
 } from "@/domain/capital-advice";
 import { reservePot } from "@/domain/progress";
@@ -139,7 +138,7 @@ function InvestBody({
 
 	return (
 		<div className="space-y-5">
-			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm [&>dd]:text-right [&>dd]:text-right">
+			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm [&>dd]:text-right sm:grid-cols-3 sm:gap-x-6 sm:[&>dt]:row-start-1 sm:[&>dt]:text-xs sm:[&>dd]:text-left sm:[&>dd]:text-lg">
 				<dt className="text-text-secondary">Auf den Konten</dt>
 				<dd>
 					<Money amountMinor={data.bankCashMinor} currency={currency} />
@@ -327,7 +326,6 @@ function InvestBody({
 	);
 }
 
-/** "Zielaufteilung: 90 % Aktien / 10 % Cash (ändern)", edited in place. */
 function SplitLine({
 	targets,
 	plan,
@@ -354,33 +352,82 @@ function SplitLine({
 		return Number.isFinite(value) ? Math.round(value * 100) : Number.NaN;
 	});
 	const total = parsed.reduce((sum, value) => sum + value, 0);
+	const hasCurrent = BUCKETS.some((key) => plan.plan.current[key] !== 0);
 	const valid = parsed.every((value) => value >= 0) && total === 10_000;
 
 	if (!editing)
 		return (
-			<p className="border-t border-border pt-3 text-sm text-text-secondary">
-				Zielaufteilung: {describeSplit(targets) || "—"}{" "}
-				<button
-					type="button"
-					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
-					onClick={() => {
-						setValues(
-							Object.fromEntries(
-								BUCKETS.map((key) => [
-									key,
-									String(targets[key] / 100).replace(".", ","),
-								]),
-							),
-						);
-						setEditing(true);
-					}}
-				>
-					(ändern)
-				</button>
-				<span className="block text-xs text-text-muted">
-					Jetzt: {describeSplit(plan.plan.current) || "—"}
-				</span>
-			</p>
+			<section className="space-y-3 border-t border-border pt-3">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<h3 className="text-sm font-semibold">Zielaufteilung</h3>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						aria-label="Zielaufteilung ändern"
+						onClick={() => {
+							setValues(
+								Object.fromEntries(
+									BUCKETS.map((key) => [
+										key,
+										String(targets[key] / 100).replace(".", ","),
+									]),
+								),
+							);
+							setEditing(true);
+						}}
+					>
+						Ändern
+					</Button>
+				</div>
+				<table className="w-full text-right text-xs sm:text-sm">
+					<thead className="text-text-muted">
+						<tr>
+							<th className="text-left font-normal">Anlageklasse</th>
+							<th className="font-normal">Jetzt</th>
+							<th className="font-normal">Ziel</th>
+						</tr>
+					</thead>
+					<tbody>
+						{BUCKETS.filter(
+							(key) => targets[key] || plan.plan.current[key],
+						).map((key) => {
+							const now = plan.plan.current[key];
+							const target = targets[key];
+							return (
+								<tr key={key}>
+									<th className="py-2 text-left font-medium">
+										<div className="flex items-center gap-3">
+											<span className="w-16">{BUCKET_LABELS[key]}</span>
+											<span
+												aria-hidden
+												className="relative mr-2 h-1.5 flex-1 rounded-full bg-surface-sunken"
+											>
+												<span
+													className="block h-full rounded-full bg-brand"
+													style={{
+														width: `${Math.min(100, Math.max(0, now / 100))}%`,
+													}}
+												/>
+												<span
+													className="absolute -top-1 h-3.5 w-0.5 -translate-x-1/2 bg-text"
+													style={{ left: `${target / 100}%` }}
+												/>
+											</span>
+										</div>
+									</th>
+									<td className="amount w-1/5 pl-1 whitespace-nowrap sm:w-24 text-brand">
+										{hasCurrent ? `${f.number(now / 100)} %` : "—"}
+									</td>
+									<td className="amount w-1/5 pl-1 whitespace-nowrap sm:w-24">
+										{f.number(target / 100)} %
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</section>
 		);
 	return (
 		<form

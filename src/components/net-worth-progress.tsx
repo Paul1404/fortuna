@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import type { GrowthPeriod } from "@/domain/progress";
 import { Money, useFormat } from "@/lib/format";
@@ -164,14 +165,27 @@ export function NetWorthProgress({
 								className="shrink-0 text-sm"
 							/>
 						</div>
-						<p className="text-[11px] leading-relaxed text-text-muted">
-							Sparleistung ist Einnahmen minus Ausgaben wie im Zahlungsfluss,
-							ohne Umbuchungen zwischen eigenen Konten; Geld ins Depot ist weder
-							Sparleistung noch Markt.
-							{growth.depot === "excluded"
-								? " Die Kurse des Depots fehlen, weil es für den Beginn des Zeitraums keinen Depotwert gibt; Ein- und Auszahlungen zählen mit ihrem Betrag."
-								: ""}
-						</p>
+						{growth.depot === "excluded" ? (
+							<p className="border-l-2 border-border-strong pl-3 text-xs leading-relaxed text-text-secondary">
+								Für den Beginn des Zeitraums fehlt der Depotwert. Ein- und
+								Auszahlungen zählen mit ihrem Betrag.
+							</p>
+						) : null}
+						<details className="group text-xs text-text-secondary">
+							<summary className="inline-flex cursor-pointer list-none items-center gap-1 text-brand hover:underline pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+								Wie wird die Sparleistung berechnet?
+								<ChevronDown
+									aria-hidden
+									className="size-4 transition-transform group-open:rotate-180"
+								/>
+							</summary>
+							<p className="mt-1 max-w-prose leading-relaxed">
+								Wie im Zahlungsfluss zählt die Differenz zwischen Einnahmen und
+								Ausgaben. Umbuchungen zwischen eigenen Konten bleiben außen vor.
+								Geld ins Depot zählt weder zur Sparleistung noch zur
+								Marktveränderung.
+							</p>
+						</details>
 					</>
 				) : (
 					<p className="text-sm text-text-muted">

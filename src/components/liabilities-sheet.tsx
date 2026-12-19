@@ -154,7 +154,7 @@ export function LiabilitiesPanel({
 						: null,
 				]
 					.filter(Boolean)
-					.join(" · ")}
+					.join(", ")}
 				badges={
 					l.linkedAssetName || l.linkedAccountName ? (
 						<>
@@ -195,25 +195,40 @@ export function LiabilitiesPanel({
 		<div className="space-y-5">
 			<SheetBar
 				subtitle={
-					<span>
-						Gesamtschulden{" "}
-						<Money
-							amountMinor={-nw.totalLiabilitiesMinor}
-							tone={nw.totalLiabilitiesMinor > 0 ? "negative" : "default"}
-							className="text-[13px]"
-						/>{" "}
-						{nw.creditCardDebtMinor > 0
-							? `(davon ${f.money(nw.creditCardDebtMinor)} auf Konten)`
-							: null}
-						<br />
-						Monatsraten {f.money(monthly)}, Schuldenquote{" "}
-						{nw.totalAssetsMinor > 0
-							? f
-									.percent(
-										(nw.totalLiabilitiesMinor / nw.totalAssetsMinor) * 100,
-									)
-									.replace("+", "")
-							: "—"}
+					<span className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs sm:flex sm:flex-wrap">
+						<span>
+							Gesamtschulden
+							<Money
+								className="block text-base"
+								amountMinor={-nw.totalLiabilitiesMinor}
+								tone={nw.totalLiabilitiesMinor > 0 ? "negative" : "default"}
+							/>
+						</span>
+						{nw.creditCardDebtMinor > 0 ? (
+							<span>
+								Davon auf Konten
+								<Money
+									className="block text-base"
+									amountMinor={nw.creditCardDebtMinor}
+								/>
+							</span>
+						) : null}
+						<span>
+							Monatsraten
+							<Money className="block text-base" amountMinor={monthly} />
+						</span>
+						<span>
+							Schuldenquote
+							<span className="amount block text-base font-semibold text-text">
+								{nw.totalAssetsMinor > 0
+									? f
+											.percent(
+												(nw.totalLiabilitiesMinor / nw.totalAssetsMinor) * 100,
+											)
+											.replace("+", "")
+									: "—"}
+							</span>
+						</span>
 					</span>
 				}
 				actions={
