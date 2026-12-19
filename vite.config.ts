@@ -16,5 +16,16 @@ const pkg = JSON.parse(
 export default defineConfig({
 	resolve: { tsconfigPaths: true },
 	define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-	plugins: [nitro(), tailwindcss(), tanstackStart(), viteReact()],
+	plugins: [
+		nitro({
+			plugins: [
+				fileURLToPath(
+					new URL("./src/server/automation-plugin.ts", import.meta.url),
+				),
+			],
+		}),
+		tailwindcss(),
+		tanstackStart(),
+		viteReact(),
+	],
 });

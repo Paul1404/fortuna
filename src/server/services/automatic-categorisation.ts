@@ -26,7 +26,7 @@ function eligible(userId: string) {
 }
 
 // A short lease survives process loss. Never hold a transaction over model I/O.
-export async function fileAutomatically(userId: string) {
+export async function fileAutomatically(userId: string, offline = false) {
 	const ready = and(
 		eligible(userId),
 		or(isNull(t.aiRetryAt), lt(t.aiRetryAt, new Date())),
@@ -40,7 +40,7 @@ export async function fileAutomatically(userId: string) {
 	if (!candidates.length || (await bankSyncInProgress(userId))) return [];
 	const ids = candidates.map((r) => r.id);
 	const review = await categoryReview(userId, { ids });
-	const filed = await fileReviewed(userId, review);
+	const filed = await fileReviewed(userId, review, offline);
 	const done = filed.transactionIds;
 	const remaining = [...review.uncertain, ...review.unknown].map((r) => r.id);
 	if (!remaining.length || !(await automaticAccess(userId))) return done;
@@ -106,7 +106,11 @@ export async function fileAutomatically(userId: string) {
 						aiReviewed: true,
 						aiRetryAt: null,
 						...(choice
-							? { categoryId: choice.id, categorySource: "ai" as const }
+							? {
+									categoryId: choice.id,
+									categorySource: "ai" as const,
+									offlineFiled: offline,
+								}
 							: {}),
 					})
 					.where(

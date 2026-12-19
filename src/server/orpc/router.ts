@@ -61,6 +61,10 @@ import { psuPresenceFromHeaders } from "@/server/providers/bank/psu-presence";
 import * as accountsSvc from "@/server/services/accounts";
 import * as assetsSvc from "@/server/services/assets";
 import { fileAutomatically } from "@/server/services/automatic-categorisation";
+import {
+	needsProviderAttention,
+	savedReports,
+} from "@/server/services/automation";
 import * as brokerOrdersSvc from "@/server/services/broker-orders";
 import * as cashSvc from "@/server/services/cash";
 import * as cashflowSvc from "@/server/services/cashflow";
@@ -138,6 +142,9 @@ export const router = {
 		),
 		reviewHealth: authed.handler(({ context }) =>
 			hrKoernerSvc.reviewHealth(context.user.id),
+		),
+		savedReports: sessionRead.handler(({ context }) =>
+			savedReports(context.user.id),
 		),
 		weeklyReport: authed.handler(({ context }) =>
 			hrKoernerSvc.weeklyReport(context.user.id),
@@ -441,6 +448,17 @@ export const router = {
 		today: sessionRead.handler(({ context }) =>
 			deskSvc.deskToday(context.user.id),
 		),
+		providerAttention: sessionRead.handler(({ context }) =>
+			needsProviderAttention(context.user.id),
+		),
+		pendingFilings: sessionRead.handler(({ context }) =>
+			deskSvc.pendingFilings(context.user.id),
+		),
+		acceptFilings: mutation
+			.input(DeskUnfile)
+			.handler(({ context, input }) =>
+				deskSvc.acceptFilings(context.user.id, input.transactionIds),
+			),
 		fileAutomatically: mutation.handler(({ context }) =>
 			fileAutomatically(context.user.id),
 		),

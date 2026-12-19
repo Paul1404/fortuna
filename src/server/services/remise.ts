@@ -12,7 +12,7 @@ import {
 	remiseValueMinor,
 } from "@/domain/remise-sync";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
-import { type DbOrTx, db } from "@/server/db";
+import { type DbOrTx, db, pool } from "@/server/db";
 import {
 	assets,
 	type ExternalConnection,
@@ -20,6 +20,7 @@ import {
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import {
+	boundedRead,
 	providerErrorClass,
 	providerHttpStatus,
 	safeProviderMessage,
@@ -90,7 +91,8 @@ function publicBaseUrl(): string {
 }
 
 async function jsonResponse(response: Response, label: string) {
-	if (!response.ok) throw new Error(`${label} (${response.status})`);
+	if (!response.ok)
+		throw Object.assign(new Error(label), { status: response.status });
 	return response.json() as Promise<Record<string, unknown>>;
 }
 
@@ -284,7 +286,10 @@ export async function completeRemiseConnection(state: string, code: string) {
 export async function failRemiseConnection(state: string, message: string) {
 	await db
 		.update(externalConnections)
-		.set({ status: "error", lastError: message.slice(0, 200) })
+		.set({
+			status: "error",
+			lastError: message.slice(0, 200),
+		})
 		.where(
 			and(
 				eq(externalConnections.provider, PROVIDER),
@@ -360,6 +365,7 @@ async function loadSnapshot(accessToken: string): Promise<RemiseSnapshot> {
 	const transport = new StreamableHTTPClientTransport(
 		new URL(REMISE_RESOURCE),
 		{
+			fetch: boundedRead(),
 			requestInit: {
 				headers: { authorization: `Bearer ${accessToken}` },
 			},
@@ -573,7 +579,27 @@ export async function applySnapshot(
 	};
 }
 
+// Refresh tokens can rotate. Serialize manual and scheduled reads across replicas.
 export async function syncRemiseConnection(userId: string) {
+	const client = await pool.connect();
+	let lost = false;
+	client.on("error", () => {
+		lost = true;
+	});
+	try {
+		const result = await client.query(
+			"select pg_try_advisory_lock(hashtextextended($1, 0)) as held",
+			[`fortuna:remise:${userId}`],
+		);
+		if (!result.rows[0].held || lost)
+			throw new Error("Ein Remise-Abgleich läuft bereits.");
+		return await readRemise(userId);
+	} finally {
+		client.release(true);
+	}
+}
+
+async function readRemise(userId: string) {
 	const connection = await db.query.externalConnections.findFirst({
 		where: and(
 			eq(externalConnections.userId, userId),
@@ -606,7 +632,12 @@ export async function syncRemiseConnection(userId: string) {
 		);
 		await db
 			.update(externalConnections)
-			.set({ status: "error", lastError: message.slice(0, 200) })
+			.set({
+				status: [400, 401, 403].includes(providerHttpStatus(error) ?? 0)
+					? "expired"
+					: "error",
+				lastError: message.slice(0, 200),
+			})
 			.where(currentSession(connection));
 		logger.warn("Remise sync failed", {
 			event: "remise.sync_failed",

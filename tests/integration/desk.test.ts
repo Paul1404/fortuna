@@ -16,7 +16,13 @@ import { user } from "@/server/db/auth-schema";
 import { bankConnections, merchants, transactions } from "@/server/db/schema";
 import { createAccount } from "@/server/services/accounts";
 import { createCategory } from "@/server/services/categories";
-import { deskToday, fileCertain, unfile } from "@/server/services/desk";
+import {
+	acceptFilings,
+	deskToday,
+	fileCertain,
+	pendingFilings,
+	unfile,
+} from "@/server/services/desk";
 import { currentNetWorth } from "@/server/services/net-worth";
 import { withBankConnectionLock } from "@/server/services/sync-coalescing";
 import {
@@ -134,7 +140,11 @@ d("Hr. Körner's desk", () => {
 	});
 
 	it("files what repeats the owner's own decisions, as auto", async () => {
-		const result = await fileCertain(userId);
+		const result = await fileCertain(userId, true);
+		expect(await pendingFilings(userId)).toHaveLength(3);
+		expect(await pendingFilings("other")).toHaveLength(0);
+		await acceptFilings(userId, [aral[1]]);
+		expect(await pendingFilings(userId)).toHaveLength(2);
 		filed = result.transactionIds;
 		expect([...filed].sort()).toEqual([kraus[2], ...aral].sort());
 		expect(result.count).toBe(3);
@@ -241,7 +251,8 @@ d("Hr. Körner's desk", () => {
 				},
 			]);
 		});
-		expect(await fileAutomatically(userId)).toEqual([unknown]);
+		expect(await fileAutomatically(userId, true)).toEqual([unknown]);
+		expect(await pendingFilings(userId)).toMatchObject([{ id: unknown }]);
 		expect(await row(unknown)).toEqual({
 			categorySource: "ai",
 			categoryId: bread,

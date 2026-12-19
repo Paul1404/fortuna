@@ -5,7 +5,12 @@ import { addMonths, todayIso } from "@/domain/dates";
 import { encryptSecret } from "@/server/crypto";
 import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
-import { bankConnections, externalConnections } from "@/server/db/schema";
+import {
+	automationJobs,
+	bankConnections,
+	externalConnections,
+} from "@/server/db/schema";
+import { runAutomation } from "@/server/services/automation";
 import {
 	syncConnection,
 	syncDueConnections,
@@ -184,9 +189,20 @@ it("detects callback bookings and later promotions once, without reporting new i
 			.toString(),
 	});
 	let stage = 0;
+	let sentPresence = false;
+	let denied = 0;
+	let calls = 0;
 	const today = todayIso();
 	const names = ["Teststrom", "Testabo", "Testmiete"];
-	vi.stubGlobal("fetch", async (url: string) => {
+	vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+		calls++;
+		if (
+			Array.from(new Headers(init?.headers).keys()).some((name) =>
+				name.startsWith("psu-"),
+			)
+		)
+			sentPresence = true;
+		if (denied) return Response.json({}, { status: denied });
 		const path = new URL(url).pathname;
 		if (path === "/sessions")
 			return Response.json({ session_id: "test", accounts: ["test-uid"] });
@@ -253,4 +269,86 @@ it("detects callback bookings and later promotions once, without reporting new i
 		promoted: 0,
 	});
 	expect(await detected()).toBe(3);
+
+	expect(sentPresence).toBe(false);
+	const before = calls;
+	await expect(syncConnection(userId, bank.id)).rejects.toMatchObject({
+		code: "TOO_MANY_REQUESTS",
+	});
+	expect(calls).toBe(before);
+	const where = eq(bankConnections.id, bank.id);
+	await db
+		.update(bankConnections)
+		.set({ backgroundReads: [0], lastSyncAt: new Date(0) })
+		.where(where);
+	denied = 429;
+	expect(await syncDueConnections(userId)).toMatchObject({ failed: 1 });
+	const limited = calls;
+	expect(await syncDueConnections(userId)).toMatchObject({ attempted: 0 });
+	expect(calls).toBe(limited);
+	const stored = await db.query.bankConnections.findFirst({ where });
+	expect(stored?.backgroundReads).toHaveLength(1);
+	expect(stored?.automaticRetryAt?.getTime()).toBeGreaterThan(
+		Date.now() + 5 * 3600000,
+	);
+	await db
+		.update(bankConnections)
+		.set({ automaticRetryAt: null, updatedAt: new Date(0) })
+		.where(where);
+	denied = 401;
+	expect(await syncDueConnections(userId)).toMatchObject({ failed: 1 });
+	expect((await db.query.bankConnections.findFirst({ where }))?.status).toBe(
+		"expired",
+	);
+	expect(await syncDueConnections(userId)).toMatchObject({ attempted: 0 });
+});
+
+it("stops scheduled MCP reads after access is denied and never uses trading credentials", async () => {
+	const token = encryptSecret(
+		JSON.stringify({
+			kind: "token",
+			accessToken: "fixture",
+			refreshToken: "fixture",
+			expiresAt: Date.now() + 3600000,
+		}),
+	);
+	await db.insert(externalConnections).values([
+		{ userId, provider: "remise", status: "active", encryptedSecret: token },
+		{
+			userId,
+			provider: "kataster",
+			status: "active",
+			encryptedSecret: encryptSecret(JSON.stringify({ token: "fixture" })),
+		},
+		{
+			userId,
+			provider: "scalable_trading_cli",
+			status: "active",
+			encryptedSecret: token,
+		},
+	]);
+	const reads: string[] = [];
+	vi.stubGlobal("fetch", async (input: URL | string | Request) => {
+		const url = new URL(input instanceof Request ? input.url : input);
+		if (url.pathname.includes("mcp")) reads.push(url.hostname);
+		return Response.json({}, { status: 401 });
+	});
+	await Promise.all([runAutomation(userId), runAutomation(userId)]);
+	expect(reads.sort()).toEqual(["app.remise.pdcd.net", "kataster.pdcd.net"]);
+	const states = await db
+		.select({
+			provider: externalConnections.provider,
+			status: externalConnections.status,
+		})
+		.from(externalConnections)
+		.where(eq(externalConnections.userId, userId));
+	expect(Object.fromEntries(states.map((r) => [r.provider, r.status]))).toEqual(
+		{ kataster: "expired", remise: "expired", scalable_trading_cli: "active" },
+	);
+	await db
+		.update(automationJobs)
+		.set({ nextAt: new Date(0) })
+		.where(eq(automationJobs.userId, userId));
+	await runAutomation(userId);
+	expect(reads).toHaveLength(2);
 });

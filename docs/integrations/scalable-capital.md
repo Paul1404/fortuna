@@ -44,10 +44,8 @@ The goal calculation uses only an owner-configured net-worth target and monthly
 savings rate. Months and the market-related day shift are linear estimates,
 not performance forecasts. They are no longer shown next to the dashboard
 number. A separate daily close observation is saved only
-on a signed-in visit after 22:15 Europe/Berlin with a fresh, complete Scalable
-quote. If Fortuna is closed, the provider has no current price, or data is
-incomplete, there is no daily close for that date. There is no unattended
-scheduler or retroactive filling. The daily close and its comparison remain
+by the server after 22:15 Europe/Berlin with fresh, complete quotes and
+a recent successful read. Missing days stay empty. The daily close and its comparison remain
 internal data in this release, not a dashboard card; a future dedicated report
 can expose them. A whole net-worth difference can include deposits, debt
 changes and other assets, so it must not be labeled a pure market return.

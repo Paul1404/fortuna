@@ -275,6 +275,10 @@ export const bankConnections = pgTable(
 		consentExpiresAt: timestamp("consent_expires_at", { withTimezone: true }),
 		lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
 		automaticRetryAt: timestamp("automatic_retry_at", { withTimezone: true }),
+		backgroundReads: jsonb("background_reads")
+			.$type<number[]>()
+			.default([])
+			.notNull(),
 		presenceHeadersRateLimited: boolean("presence_headers_rate_limited")
 			.default(false)
 			.notNull(),
@@ -1001,6 +1005,7 @@ export const transactions = pgTable(
 			onDelete: "set null",
 		}),
 		categorySource: categorySourceEnum("category_source"),
+		offlineFiled: boolean("offline_filed").default(false).notNull(),
 		aiReviewed: boolean("ai_reviewed").default(false).notNull(),
 		aiRetryAt: timestamp("ai_retry_at", { withTimezone: true }),
 		type: transactionTypeEnum("type").default("payment").notNull(),
@@ -1618,7 +1623,6 @@ export const investmentSourcePositions = pgTable(
 );
 
 /** Indicative daily market observations, never part of booked net-worth history. */
-// Unused since 0.59.0; dropped in a follow-up after the owner confirms.
 export const scalableMarketCloses = pgTable(
 	"scalable_market_closes",
 	{
@@ -1860,3 +1864,22 @@ export type ScenarioRule = typeof scenarioRules.$inferSelect;
 export type CopilotMemory = typeof copilotMemories.$inferSelect;
 export type CopilotThread = typeof copilotThreads.$inferSelect;
 export type AccountProjection = typeof accountProjections.$inferSelect;
+
+export const automationJobs = pgTable(
+	"automation_jobs",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		task: text("task").notNull(),
+		nextAt: timestamp("next_at", { withTimezone: true }).notNull(),
+		completedAt: timestamp("completed_at", { withTimezone: true }),
+		failed: boolean("failed").default(false).notNull(),
+		report: jsonb("report").$type<{
+			period: string;
+			currency: string;
+			netMinor: number;
+		}>(),
+	},
+	(t) => [uniqueIndex("automation_owner_task").on(t.userId, t.task)],
+);

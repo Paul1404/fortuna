@@ -189,7 +189,7 @@ export async function scalableMarketPulse(
 					new Date(),
 				);
 				let deltaMinor = 0;
-				let skipped = comparison.skipped;
+				let skipped = comparison.skipped + worth.unconvertedCurrencies.length;
 				for (const mover of comparison.movers) {
 					const converted = fx.convert(
 						mover.deltaMinor,
@@ -247,6 +247,23 @@ export async function scalableMarketPulse(
 				)
 					return unavailablePulse("unavailable");
 				pulseFailures.set(userId, Date.now());
+				if (error instanceof ScalableCliError && error.needsLogin)
+					await db
+						.update(externalConnections)
+						.set({
+							status: "expired",
+							lastError: classifyScalableSyncFailure(error).ownerMessage,
+						})
+						.where(
+							and(
+								eq(externalConnections.id, row.id),
+								eq(
+									externalConnections.scalableReadGeneration,
+									claim.generation,
+								),
+								eq(externalConnections.status, "active"),
+							),
+						);
 				const failure = classifyScalableSyncFailure(error);
 				logger.warn("Scalable market pulse failed", {
 					event: "scalable.hosted.pulse.failed",
@@ -569,7 +586,13 @@ export async function syncScalableHostedConnection(
 			const failure = classifyScalableSyncFailure(error);
 			await db
 				.update(externalConnections)
-				.set({ status: "error", lastError: failure.ownerMessage })
+				.set({
+					status:
+						error instanceof ScalableCliError && error.needsLogin
+							? "expired"
+							: "error",
+					lastError: failure.ownerMessage,
+				})
 				.where(
 					and(
 						eq(externalConnections.id, row.id),
@@ -598,6 +621,7 @@ export async function requestScalableHostedSync(userId: string) {
 	const row = await connection(userId);
 	if (
 		!row?.encryptedSecret ||
+		row.status === "expired" ||
 		row.status === "pending" ||
 		row.status === "disconnected"
 	)

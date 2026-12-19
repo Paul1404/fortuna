@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowRight,
@@ -561,6 +561,82 @@ function LiquidityCard({
 						) : null}
 					</div>
 				) : null}
+			</CardBody>
+		</Card>
+	);
+}
+
+export function OfflineFilings() {
+	const { data: rows } = useQuery({
+		...orpc.desk.pendingFilings.queryOptions(),
+		refetchInterval: 60000,
+	});
+	const f = useFormat();
+	const invalidate = useInvalidateAll();
+	const options = {
+		onSuccess: async () => {
+			await invalidate();
+		},
+		onError: reportError,
+	};
+	const accept = useMutation(orpc.desk.acceptFilings.mutationOptions(options));
+	const undo = useMutation(orpc.desk.unfile.mutationOptions(options));
+	if (!rows?.length) return null;
+	const transactionIds = rows.map((row) => row.id);
+	const busy = undo.isPending || accept.isPending;
+	return (
+		<Card>
+			<CardBody className="space-y-2 text-sm">
+				<details>
+					<summary className="cursor-pointer wrap-anywhere pointer-coarse:min-h-11">
+						Hr. Körner hat im Hintergrund{" "}
+						{rows.length === 1 ? "eine Buchung" : `${rows.length} Buchungen`}{" "}
+						abgelegt.
+					</summary>
+					<ul className="divide-y divide-border">
+						{rows.map((row) => (
+							<li
+								key={row.id}
+								className="flex flex-wrap items-center justify-between gap-2 py-2"
+							>
+								<div className="min-w-0 wrap-anywhere">
+									{f.date(row.date)} {row.description}
+									<br />
+									{row.category}{" "}
+									<Money
+										amountMinor={row.amountMinor}
+										currency={row.currency}
+									/>
+								</div>
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={busy}
+									onClick={() => undo.mutate({ transactionIds: [row.id] })}
+								>
+									Rückgängig
+								</Button>
+							</li>
+						))}
+					</ul>
+				</details>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						size="sm"
+						disabled={busy}
+						onClick={() => accept.mutate({ transactionIds })}
+					>
+						Gesehen
+					</Button>
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={busy}
+						onClick={() => undo.mutate({ transactionIds })}
+					>
+						Alle angezeigten rückgängig machen
+					</Button>
+				</div>
 			</CardBody>
 		</Card>
 	);
