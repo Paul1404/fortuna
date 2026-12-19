@@ -449,7 +449,7 @@ function HistoryCard({
 				}
 			/>
 			<CardBody className="space-y-4">
-				<div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 xl:grid-cols-4">
+				<div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2 min-[1340px]:grid-cols-4">
 					<NativeSelect
 						aria-label="Kennzahl"
 						value={view.metric}
@@ -528,6 +528,7 @@ function HistoryCard({
 					{views.map((saved) => (
 						<Button
 							key={saved.name}
+							className="h-auto min-h-7 max-w-full py-1 whitespace-normal [overflow-wrap:anywhere]"
 							variant="outline"
 							size="sm"
 							onClick={() =>
