@@ -115,7 +115,10 @@ vi.mock("@/server/crypto", () => ({
 vi.mock("@/server/db", () => ({
 	pool: {
 		connect: async () => ({
+			on: vi.fn(),
+			off: vi.fn(),
 			query: async (statement: string, values: string[]) => {
+				if (statement === "LISTEN fortuna_chat") return { rows: [] };
 				const key = values[0];
 				if (statement.includes("pg_try_advisory_lock")) {
 					if (advisoryLocks.has(key)) return { rows: [{ acquired: false }] };
@@ -201,6 +204,7 @@ const {
 	disconnectCopilot,
 	getCopilotStatus,
 	isolatedTurn,
+	automaticTurn,
 	resetCopilotChat,
 	startCopilotLogin,
 	verifyCopilotAuthGeneration,
@@ -299,6 +303,27 @@ describe("Copilot App Server lifecycle", () => {
 		expect(children).toHaveLength(2);
 	});
 
+	it("runs automatic filing in an ephemeral thread without tools", async () => {
+		script = answering("[]");
+		await expect(
+			automaticTurn("owner", { instructions: "classify", prompt: "[]" }),
+		).resolves.toBe("[]");
+		const start = children[0].requests.find((r) => r.method === "thread/start");
+		expect(start?.params).toMatchObject({
+			ephemeral: true,
+			approvalPolicy: "never",
+			sandbox: "read-only",
+			config: {
+				features: { shell_tool: false, apps: false },
+				web_search: "disabled",
+			},
+		});
+		expect(start?.params).not.toHaveProperty("dynamicTools");
+		expect(
+			children[0].requests.find((r) => r.method === "turn/start")?.params
+				.sandboxPolicy,
+		).toMatchObject({ type: "readOnly", networkAccess: false });
+	});
 	it("claims the owner before starting the thread, so two turns cannot overlap", async () => {
 		script = answering('{"ok":true}');
 		const first = isolatedTurn("owner", { instructions: "x", prompt: "a" });

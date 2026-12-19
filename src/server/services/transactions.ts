@@ -690,7 +690,7 @@ export async function updateTransaction(
 		const patch: Partial<typeof transactions.$inferInsert> = {};
 		if (input.categoryId !== undefined) {
 			patch.categoryId = input.categoryId;
-			patch.categorySource = input.categoryId ? "manual" : null;
+			patch.categorySource = "manual";
 		}
 		if (input.merchantName !== undefined) {
 			if (input.merchantName) {

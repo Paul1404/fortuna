@@ -442,6 +442,13 @@
       "when": 1797644477106,
       "tag": "0062_ecb_days",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797644717761,
+      "tag": "0063_automatic_categorisation",
+      "breakpoints": true
     }
   ]
 }

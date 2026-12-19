@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.67.0 - 2026-12-19
+
+- Hr. Körner ordnet neue und bisher offene Buchungen automatisch zu. Nach Ihren Regeln und bisherigen Entscheidungen nutzt er bei bestehender Verbindung die KI. Unklare Fälle bleiben unter Umsätze offen.
+- Sie können automatische Zuordnungen rückgängig machen. Bewusst geleerte Kategorien bleiben offen.
+
 ## 0.66.0 - 2026-12-19
 
 - Fortuna ruft Wechselkurse automatisch von der Europäischen Zentralbank ab. In den Einstellungen sehen Sie den letzten Kursstand.

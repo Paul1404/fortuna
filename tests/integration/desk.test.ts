@@ -1,6 +1,15 @@
+import { fileAutomatically } from "@/server/services/automatic-categorisation";
+import { automaticAccess, automaticTurn } from "@/server/services/copilot";
+import { withCopilotOperationLock } from "@/server/services/copilot-operation-lock";
+
+vi.mock("@/server/services/copilot", () => ({
+	automaticAccess: vi.fn(),
+	automaticTurn: vi.fn(),
+}));
+
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays, todayIso } from "@/domain/dates";
 import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
@@ -158,11 +167,12 @@ d("Hr. Körner's desk", () => {
 			.set({ categorySource: "rule" })
 			.where(eq(transactions.id, aral[1]));
 
+		expect(await unfile("another-owner", filed)).toEqual({ cleared: 0 });
 		const result = await unfile(userId, filed);
 		expect(result).toEqual({ cleared: 1 });
 		expect(await row(kraus[2])).toEqual({
 			categoryId: null,
-			categorySource: null,
+			categorySource: "manual",
 		});
 		expect(await row(aral[0])).toEqual({
 			categoryId: other,
@@ -175,19 +185,9 @@ d("Hr. Körner's desk", () => {
 		expect(await unfile(userId, filed)).toEqual({ cleared: 0 });
 	});
 
-	it("never unfiles another owner's bookings", async () => {
-		const refiled = await fileCertain(userId);
-		expect(refiled.transactionIds).toEqual([kraus[2]]);
-		expect(
-			await unfile(`other-${randomUUID()}`, refiled.transactionIds),
-		).toEqual({ cleared: 0 });
-		const [still] = await db
-			.select({ categorySource: transactions.categorySource })
-			.from(transactions)
-			.where(inArray(transactions.id, refiled.transactionIds));
-		expect(still.categorySource).toBe("auto");
+	it("keeps an undone filing open across visits", async () => {
+		expect((await fileCertain(userId)).transactionIds).toEqual([]);
 	});
-
 	it("assembles a desk whose liquidity reconciles with net worth", async () => {
 		const [desk, worth] = await Promise.all([
 			deskToday(userId),
@@ -200,11 +200,142 @@ d("Hr. Körner's desk", () => {
 		expect(total).toBe(worth.totalAssetsMinor);
 		expect(desk.baseCurrency).toBe(worth.baseCurrency);
 		const review = desk.tasks.find((task) => task.key === "review_bookings");
-		// Only the unknown booking is left for the owner; Kraus 4 is manual
-		// but uncategorised, so it is still open too.
-		expect(review?.title).toBe("2 Buchungen ohne Kategorie");
+		// The unknown booking, the undone filing and Kraus 4 are open.
+
+		expect(review?.title).toBe("3 Buchungen ohne Kategorie");
 		// Without a depot there is nothing to buy into, so no "Freies Geld",
 		// and no plan task exists any more.
 		expect(desk.tasks.map((task) => task.key)).toEqual(["review_bookings"]);
+	});
+
+	it("protects manual, concurrent and undone decisions while draining the backlog", async () => {
+		vi.mocked(automaticAccess).mockResolvedValue(false);
+		expect(await fileAutomatically(userId)).toEqual([]);
+		expect(automaticTurn).not.toHaveBeenCalled();
+		vi.mocked(automaticAccess).mockResolvedValue(true);
+		vi.mocked(automaticTurn).mockImplementationOnce(async (_, input) => {
+			const { categories, bookings } = JSON.parse(input.prompt);
+			expect(bookings).toHaveLength(1);
+			expect(await fileAutomatically(userId)).toEqual([]);
+			return JSON.stringify([
+				{
+					row: 0,
+					category: categories.findIndex(
+						(c: { name: string }) => c.name === "Brot",
+					),
+					certain: true,
+				},
+			]);
+		});
+		expect(await fileAutomatically(userId)).toEqual([unknown]);
+		expect(await row(unknown)).toEqual({
+			categorySource: "ai",
+			categoryId: bread,
+		});
+		expect(await unfile(userId, [unknown])).toEqual({ cleared: 1 });
+		expect(await fileAutomatically(userId)).toEqual([]);
+		expect(automaticTurn).toHaveBeenCalledTimes(1);
+	});
+	it("discards a stale answer and leaves ambiguity for review", async () => {
+		const account = await createAccount(userId, {
+			name: "Test",
+			type: "current",
+			currency: "EUR",
+		});
+		const { inserted } = await insertTransactions(
+			userId,
+			account.id,
+			["Laden", "Shop", "Kiosk", "Buchladen", "Drogerie"].map(
+				(description, i) => ({
+					bookingDate: todayIso(),
+					amountMinor: -100 - i,
+					currency: "EUR",
+					description,
+				}),
+			),
+			{ importSource: "test" },
+		);
+		await db
+			.update(transactions)
+			.set({ type: "transfer" })
+			.where(eq(transactions.id, inserted[3]));
+		await db
+			.update(transactions)
+			.set({ status: "pending" })
+			.where(eq(transactions.id, inserted[4]));
+		let count = 0;
+		vi.mocked(automaticTurn).mockImplementationOnce(async (_, input) => {
+			const { bookings } = JSON.parse(input.prompt);
+			count = bookings.length;
+			await updateTransaction(userId, { id: inserted[0], categoryId: other });
+			await db
+				.update(transactions)
+				.set({ description: "Changed" })
+				.where(eq(transactions.id, inserted[1]));
+			return JSON.stringify(
+				bookings
+					.filter((b: { description: string }) => b.description !== "Kiosk")
+					.map((b: { row: number }) => ({
+						row: b.row,
+						category: 0,
+						certain: true,
+					})),
+			);
+		});
+		expect(await fileAutomatically(userId)).toEqual([]);
+		expect(count).toBe(3);
+		expect((await row(inserted[0]))?.categorySource).toBe("manual");
+		for (const id of inserted.slice(1))
+			expect((await row(id))?.categoryId).toBeNull();
+		expect(await fileAutomatically(userId)).toEqual([]);
+		expect(automaticTurn).toHaveBeenCalledTimes(1);
+	});
+	it("backs off a failed turn without losing the open booking", async () => {
+		const account = await createAccount(userId, {
+			name: "Fehler",
+			type: "current",
+			currency: "EUR",
+		});
+		const { inserted } = await insertTransactions(
+			userId,
+			account.id,
+			[
+				{
+					bookingDate: todayIso(),
+					amountMinor: -410,
+					currency: "EUR",
+					description: "Obstladen",
+				},
+			],
+			{ importSource: "test" },
+		);
+		vi.mocked(automaticAccess).mockResolvedValue(true);
+		vi.mocked(automaticTurn).mockRejectedValueOnce(new Error("unavailable"));
+		expect(await fileAutomatically(userId)).toEqual([]);
+		expect(await fileAutomatically(userId)).toEqual([]);
+		expect(automaticTurn).toHaveBeenCalledTimes(1);
+		expect((await row(inserted[0]))?.categoryId).toBeNull();
+	});
+	it("gives a chat on another database session priority", async () => {
+		const controller = new AbortController();
+		let ready!: () => void;
+		const started = new Promise<void>((resolve) => {
+			ready = resolve;
+		});
+		const background = withCopilotOperationLock(
+			userId,
+			() =>
+				new Promise<void>((resolve) => {
+					controller.signal.addEventListener("abort", () => resolve());
+					ready();
+				}),
+			controller,
+		);
+		await started;
+		await expect(
+			withCopilotOperationLock(userId, async () => 42, "chat"),
+		).resolves.toBe(42);
+		await background;
+		expect(controller.signal.aborted).toBe(true);
 	});
 });
