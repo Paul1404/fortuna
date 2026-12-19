@@ -39,8 +39,8 @@ import {
 	putPrivateObject,
 } from "../object-storage";
 import {
+	discardCopilotAttachments,
 	readCopilotAttachment,
-	removeCopilotAttachments,
 } from "./copilot-attachments";
 
 export type ContractRow = Contract & {
@@ -361,7 +361,7 @@ export async function attachContractDocument(
 		),
 	});
 	if (existingDocument) {
-		await removeCopilotAttachments([input.attachmentId]);
+		await discardCopilotAttachments([input.attachmentId]);
 		return {
 			id: existingDocument.id,
 			fileName: existingDocument.fileName,
@@ -409,7 +409,7 @@ export async function attachContractDocument(
 		}
 		throw error;
 	}
-	await removeCopilotAttachments([input.attachmentId]);
+	await discardCopilotAttachments([input.attachmentId]);
 	return {
 		id: row.id,
 		fileName: row.fileName,

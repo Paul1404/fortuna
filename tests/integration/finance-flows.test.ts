@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays, addMonths, todayIso } from "@/domain/dates";
 import { encryptSecret } from "@/server/crypto";
 import { bankSyncLockPool, db, pool } from "@/server/db";
@@ -21,6 +21,7 @@ import {
 	recurringPayments,
 	transactions,
 } from "@/server/db/schema";
+import * as objectStorage from "@/server/object-storage";
 import { readScalableBrokerSnapshot } from "@/server/providers/investment/scalable-hosted-cli";
 import {
 	balanceHistory,
@@ -1787,6 +1788,9 @@ d("financial flows against PostgreSQL", () => {
 				type: "text/plain",
 			}),
 		]);
+		using cleanup = vi
+			.spyOn(objectStorage, "deletePrivateObject")
+			.mockRejectedValue(new Error("temporary failure"));
 		const document = await attachContractDocument(userId, {
 			contractId: contract.id,
 			attachmentId: attachment.id,
@@ -1812,6 +1816,7 @@ d("financial flows against PostgreSQL", () => {
 			attachmentId: duplicateAttachment.id,
 			type: "policy",
 		});
+		expect(cleanup).toHaveBeenCalled();
 		expect(duplicate.id).toBe(document.id);
 		expect(
 			(await listContracts(userId)).find((row) => row.id === contract.id)
