@@ -104,3 +104,10 @@
 		transform: translateY(12px);
 	}
 }
+
+/* The page snapshot would cover the opening stroke and intercept early taps. */
+:root:has(.dashboard-opening)::view-transition-group(*),
+:root:has(.dashboard-opening)::view-transition-old(*),
+:root:has(.dashboard-opening)::view-transition-new(*) {
+	animation: none;
+}

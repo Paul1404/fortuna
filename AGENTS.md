@@ -1021,7 +1021,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   the ring at (100, 12) in its 200-unit viewBox and match its arrival to
   `START_S`. Keep `countUp={false}` on the hero amounts. Only the Dashboard
   opts into `traceHistory`. Never key the entrance on a quote or query result.
-- Page changes crossfade through `defaultViewTransition` on the router. The
+- Entering the Dashboard skips the page crossfade so the browser snapshot
+  cannot intercept quick actions. Other page changes crossfade through `defaultViewTransition` on the router. The
   rail and the phone header carry their own `view-transition-name`, so they
   hold still while the page beside them changes.
 - `--radius-md` (12px) is the card radius and `--radius-control` (8px) the
