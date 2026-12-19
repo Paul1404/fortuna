@@ -165,7 +165,12 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   an allowlisted industry. Never pass search results or tools to the model.
   For a single private retry use server-only `retryWithEvidence(userId, entries)`
   with up to 20 distinct IDs, current `xmin::text` as `version` and optional
-  verified `sector`. Do not reset the queue. Owner edits wake related rows
+  verified `sector`. Do not reset the queue. Local transfer decisions run under the same
+  version guard before model access. Use only booked manual history with
+  matching IBAN and direction, unanimous category and corroborating purpose
+  or issuer cadence. Never infer transfers from merchant history alone.
+  A closure needs the owner name and another active own IBAN. Assigning a
+  category never creates a counterpart or transfer group. Owner edits wake related rows
   through migration 0067. AI-created categories must not wake the queue. Keep identifier
   labels word-bounded so TAN does not erase Tankstelle. Accept a unique
   direction-compatible index or a validated German newCategory. Check vendor

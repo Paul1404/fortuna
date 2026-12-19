@@ -71,7 +71,37 @@ export function evidenceType(row: Evidence) {
 	return "ordinary";
 }
 
+export function cardIssuer(row: Evidence) {
+	const text = [row.merchantName, row.counterpartyName].join(" ");
+	const markers = [
+		/\b(?:american\s+express|amex)\b/i,
+		/\bbarclays?(?:card)?\b/i,
+		/\bhanseatic bank\b/i,
+		/\badvanzia(?: bank)?\b/i,
+		/\bdiners club\b/i,
+	];
+	const matches = markers.filter((marker) => marker.test(text));
+	return matches.length === 1 ? matches[0].source : undefined;
+}
+
 export function filingQuestion(row: Evidence) {
+	if (evidenceType(row) === "ordinary" || evidenceType(row) === "card") {
+		const text = [row.merchantName, row.counterpartyName, row.description].join(
+			" ",
+		);
+		if (row.amountMinor < 0 && cardIssuer(row))
+			return "War das die monatliche Kreditkartenabrechnung oder eine einzelne Zahlung?";
+		if (row.amountMinor < 0 && /design/i.test(text))
+			return "Haben Sie eine Designleistung oder einen Artikel gekauft? Wählen Sie die Kategorie für den tatsächlichen Kauf.";
+		if (
+			row.counterpartyName &&
+			row.description.trim().toLowerCase() ===
+				row.counterpartyName.trim().toLowerCase()
+		)
+			return row.amountMinor > 0
+				? "War das eine Rückzahlung, ein Geschenk oder eine Einnahme für eine Leistung?"
+				: "War das eine Rückzahlung, ein Geschenk oder eine Zahlung für eine Leistung?";
+	}
 	switch (evidenceType(row)) {
 		case "closure":
 			return "Wurde bei der Kontoauflösung eigenes Guthaben umgebucht oder war es eine Zahlung von Dritten?";

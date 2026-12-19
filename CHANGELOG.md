@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.72.1 - 2026-12-19
+
+- Fortuna erkennt eigenes Guthaben aus einer Kontoauflösung anhand von Name und IBAN. Für Geldanlagen und Kartenabrechnungen berücksichtigt Fortuna wiederholte manuelle Zuordnungen. Die Zuordnung lässt sich rückgängig machen.
+- Bei unklarem Zahlungszweck fragt Fortuna gezielter nach, etwa ob Sie Geld für jemand anderen entgegengenommen haben.
+
 ## 0.72.0 - 2026-12-19
 
 - Bei offenen Umsätzen fragt Fortuna nach dem fehlenden Zweck. Die passende Kategorie lässt sich direkt für die Gruppe oder für einzelne Buchungen übernehmen.

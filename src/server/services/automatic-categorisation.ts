@@ -20,6 +20,7 @@ import { CopilotOperationBusyError } from "./copilot-operation-lock";
 import { fileReviewed } from "./desk";
 import { researchCompanies, type Sector, sectors } from "./merchant-sector";
 import { bankSyncInProgress } from "./sync-coalescing";
+import { fileLocalTransfers } from "./transfer-evidence";
 
 const batchSize = 20;
 const version = sql<string>`xmin::text`;
@@ -83,6 +84,7 @@ async function fileBatch(
 						"duplicate",
 						"card_review",
 						"possible_transfer",
+						"transfer_review",
 					]),
 					or(
 						...retry.map((e) =>
@@ -101,9 +103,13 @@ async function fileBatch(
 	if (!candidates.length || (await bankSyncInProgress(userId)))
 		return { ids: [], more: false };
 	const ids = candidates.map((r) => r.id);
-	const review = await categoryReview(userId, { ids });
+	const local = await fileLocalTransfers(userId, ids, ready, offline);
+	const pending = ids.filter((id) => !local.handled.has(id));
+	if (!pending.length)
+		return { ids: local.done, more: ids.length === batchSize };
+	const review = await categoryReview(userId, { ids: pending });
 	const filed = await fileReviewed(userId, review, offline, retry);
-	const done = filed.transactionIds;
+	const done = [...local.done, ...filed.transactionIds];
 	const remaining = [...review.uncertain, ...review.unknown].map((r) => r.id);
 	if (!remaining.length || !(await automaticAccess(userId)))
 		return { ids: done, more: !remaining.length && ids.length === batchSize };

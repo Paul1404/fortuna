@@ -14,6 +14,7 @@ import {
 	filingQuestion,
 	genericCard,
 } from "@/domain/filing-evidence";
+import { normalizeIban } from "@/domain/transfers";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
 import { db } from "@/server/db";
 import {
@@ -104,6 +105,8 @@ export async function categoryReview(
 			}),
 			db
 				.select({
+					counterpartyIban: transactions.counterpartyIban,
+					currency: transactions.currency,
 					merchantName: transactions.merchantName,
 					description: transactions.description,
 					counterpartyName: transactions.counterpartyName,
@@ -166,6 +169,7 @@ export async function categoryReview(
 	for (const row of priorRows) {
 		if (
 			!row.categoryId ||
+			kinds.get(row.categoryId) === "transfer" ||
 			genericCard(row.merchantName) ||
 			evidenceType(row) !== "ordinary"
 		)
@@ -225,15 +229,51 @@ export async function categoryReview(
 		const proposal = byTransaction.get(row.id);
 		const kind = evidenceType(row);
 		const categoryKind = proposal && kinds.get(proposal.categoryId);
-		const suggestion =
+		let suggestion =
 			(categoryKind &&
 				categoryKind !== "transfer" &&
 				categoryKind !== (row.amountMinor < 0 ? "expense" : "income")) ||
+			(row.aiReason === "transfer_review" && proposal?.source !== "rule") ||
 			kind === "statement" ||
 			kind === "closure" ||
 			(kind === "card" && proposal?.source !== "rule")
 				? undefined
 				: proposal;
+		if (
+			!suggestion &&
+			kind === "ordinary" &&
+			row.counterpartyIban &&
+			row.counterpartyName &&
+			!genericCard(row.counterpartyName)
+		) {
+			const iban = normalizeIban(row.counterpartyIban);
+			const matching = priorRows.filter(
+				(p) =>
+					p.categorySource === "manual" &&
+					p.currency === row.currency &&
+					Math.sign(p.amountMinor) === Math.sign(row.amountMinor) &&
+					p.counterpartyIban &&
+					normalizeIban(p.counterpartyIban) === iban,
+			);
+			const [one] = matching;
+			if (
+				iban &&
+				matching.length === 1 &&
+				one.categoryId &&
+				one.counterpartyName === row.counterpartyName &&
+				["transfer", row.amountMinor < 0 ? "expense" : "income"].includes(
+					kinds.get(one.categoryId) ?? "",
+				)
+			) {
+				suggestion = {
+					transactionId: row.id,
+					categoryId: one.categoryId,
+					source: "history",
+					certain: false,
+					evidence: `Bei einer Buchung mit demselben Namen und derselben IBAN haben Sie „${categoryNames.get(one.categoryId)}“ gewählt.`,
+				};
+			}
+		}
 		const entry: ReviewRow = {
 			id: row.id,
 			bookingDate: row.bookingDate,
@@ -242,9 +282,13 @@ export async function categoryReview(
 				kind === "card" ? (companyName(row) ?? null) : row.merchantName,
 			question: suggestion?.certain
 				? undefined
-				: row.aiReason === "possible_transfer" && kind !== "closure"
-					? "Gehört die Gegenbuchung auf dem anderen Konto zu einer eigenen Umbuchung?"
-					: filingQuestion(row),
+				: row.aiReason === "transfer_review"
+					? row.amountMinor > 0
+						? "Haben Sie das Geld für jemanden entgegengenommen und weitergeleitet oder gehört es Ihnen?"
+						: "War das eine Umbuchung auf ein eigenes Konto, eine Kartenabrechnung oder eine Ausgabe?"
+					: row.aiReason === "possible_transfer" && kind !== "closure"
+						? "Gehört die Gegenbuchung auf dem anderen Konto zu einer eigenen Umbuchung?"
+						: filingQuestion(row),
 			counterpartyName: row.counterpartyName,
 			amountMinor: row.amountMinor,
 			currency: row.currency,

@@ -2,6 +2,7 @@ import {
 	fileAutomatically,
 	retryWithEvidence,
 } from "@/server/services/automatic-categorisation";
+import { categoryReview } from "@/server/services/categorisation";
 import { automaticAccess, automaticTurn } from "@/server/services/copilot";
 import { withCopilotOperationLock } from "@/server/services/copilot-operation-lock";
 
@@ -651,6 +652,124 @@ d("Scoped evidence retry", () => {
 				})
 			)?.aiAttempts,
 		).toBe(4);
+	});
+});
+d("Local transfer evidence", () => {
+	const id = randomUUID();
+	afterAll(async () => {
+		await db.delete(user).where(eq(user.id, id));
+	});
+	it("reuses manual transfer categories before model access and preserves undo", async () => {
+		await db
+			.insert(user)
+			.values({ id, name: "Alex Beispiel", email: `${id}@example.invalid` });
+		const account = await createAccount(id, {
+			name: "Test",
+			type: "current",
+			currency: "EUR",
+		});
+		const iban = "DE00000000000000000001";
+		await createAccount(id, {
+			name: "Other",
+			type: "current",
+			currency: "EUR",
+			iban,
+		});
+		const investment = await createCategory(id, {
+			name: "Geldanlage",
+			kind: "transfer",
+		});
+		const card = await createCategory(id, {
+			name: "Kreditkartenabrechnung",
+			kind: "transfer",
+		});
+		const pass = await createCategory(id, {
+			name: "Durchlaufende Posten",
+			kind: "transfer",
+		});
+		const base = {
+			bookingDate: "2026-10-07",
+			currency: "EUR",
+			amountMinor: -100,
+			description: "Rate Depot",
+			counterpartyIban: "DE00000000000000000002",
+		};
+		const issuer = {
+			...base,
+			counterpartyName: "American Express Europe",
+			description: "Lastschrift",
+			counterpartyIban: "DE00000000000000000003",
+		};
+		const single = {
+			...base,
+			counterpartyName: "Erika Beispiel",
+			description: "Erika Beispiel",
+			amountMinor: 500,
+			counterpartyIban: "DE00000000000000000004",
+		};
+		await insertTransactions(
+			id,
+			account.id,
+			[
+				...["2026-07-07", "2026-08-06", "2026-09-08"].flatMap((bookingDate) => [
+					{ ...base, bookingDate, categoryId: investment.id },
+					{ ...issuer, bookingDate, categoryId: card.id },
+				]),
+				{ ...single, bookingDate: "2026-09-01", categoryId: pass.id },
+			],
+			{ importSource: "test" },
+		);
+		const { inserted } = await insertTransactions(
+			id,
+			account.id,
+			[
+				base,
+				{ ...issuer, counterpartyName: "Amex" },
+				{
+					...base,
+					amountMinor: 222,
+					description: "Kontoauflösung Beispiel Alex",
+					counterpartyIban: iban,
+				},
+				single,
+			],
+			{ importSource: "test" },
+		);
+		const entries = await db
+			.update(transactions)
+			.set({ aiReviewed: true, aiAttempts: 3, aiReason: "no_evidence" })
+			.where(and(eq(transactions.userId, id), sql`category_id is null`))
+			.returning({ id: transactions.id, version: sql<string>`xmin::text` });
+		expect(entries).toHaveLength(4);
+		vi.mocked(automaticTurn).mockClear();
+		expect(
+			await retryWithEvidence(
+				id,
+				entries.map((e) => ({ ...e, version: "0" })),
+			),
+		).toEqual([]);
+		const done = await retryWithEvidence(id, entries);
+		expect(done.sort()).toEqual(inserted.slice(0, 3).sort());
+		expect(automaticTurn).not.toHaveBeenCalled();
+		const rows = await db.query.transactions.findMany({
+			where: eq(transactions.userId, id),
+		});
+		const results = inserted.map((key) => rows.find((r) => r.id === key));
+		expect(results.map((r) => r?.categoryId)).toEqual([
+			investment.id,
+			card.id,
+			expect.any(String),
+			null,
+		]);
+		expect(results.every((r) => r?.transferGroupId === null)).toBe(true);
+		const review = await categoryReview(id, { ids: [inserted[3]] });
+		expect(review.uncertain[0]?.suggestion).toMatchObject({
+			categoryId: pass.id,
+			certain: false,
+		});
+		expect(results[3]?.aiReason).toBe("transfer_review");
+		expect(await unfile(id, done)).toEqual({ cleared: 3 });
+		expect(await retryWithEvidence(id, entries)).toEqual([]);
 	});
 });
 afterAll(async () => {
