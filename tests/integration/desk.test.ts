@@ -341,6 +341,29 @@ d("Hr. Körner's desk", () => {
 		expect(await fileAutomatically(userId)).toEqual([]);
 		expect(automaticTurn).toHaveBeenCalledTimes(1);
 		expect((await row(inserted[0]))?.categoryId).toBeNull();
+		const where = eq(transactions.id, inserted[0]);
+		expect(await db.query.transactions.findFirst({ where })).toMatchObject({
+			aiReason: "transport_error",
+			aiAttempts: 0,
+		});
+		await db
+			.update(transactions)
+			.set({ aiRetryAt: new Date(0) })
+			.where(where);
+		vi.mocked(automaticTurn).mockResolvedValueOnce("broken");
+		await fileAutomatically(userId);
+		expect(await db.query.transactions.findFirst({ where })).toMatchObject({
+			aiReason: "invalid_response",
+			aiAttempts: 0,
+		});
+		await db
+			.update(transactions)
+			.set({ bankDetails: { merchantCategoryCode: "5411" } })
+			.where(where);
+		expect(await db.query.transactions.findFirst({ where })).toMatchObject({
+			aiReason: null,
+			aiRetryAt: null,
+		});
 	});
 	it("gives a chat on another database session priority", async () => {
 		const controller = new AbortController();
@@ -426,6 +449,8 @@ d("Offline category queue", () => {
 			true,
 		);
 		expect(records.filter((r) => r.offlineFiled)).toHaveLength(43);
+		expect(records.filter((r) => r.aiReason === "filed")).toHaveLength(43);
+		expect(records.find((r) => !r.categoryId)?.aiReason).toBe("abstained");
 		const open = eq(transactions.id, inserted[0]);
 		for (let i = 0; i < 2; i++) {
 			await db
@@ -439,6 +464,54 @@ d("Offline category queue", () => {
 		expect((await deskToday(id)).filing.automatic).toBe(0);
 		await createCategory(id, { name: "Unterricht" });
 		expect((await deskToday(id)).filing.automatic).toBe(1);
+	});
+});
+d("Automatic filing evidence", () => {
+	const id = randomUUID();
+	afterAll(async () => {
+		await db.delete(user).where(eq(user.id, id));
+	});
+	it("shares manual pattern counts without prior text or AI feedback", async () => {
+		await db
+			.insert(user)
+			.values({ id, name: "Demo", email: id + "@example.invalid" });
+		const account = await createAccount(id, {
+			name: "Demo",
+			currency: "EUR",
+			type: "current",
+		});
+		const label = await createCategory(id, {
+			name: "Lebensmittel",
+			kind: "expense",
+		});
+		const { inserted } = await insertTransactions(
+			id,
+			account.id,
+			["Einkauf", "PrivatePreviousText", "Einkauf"].map((description, i) => ({
+				bookingDate: addDays(todayIso(), i - 3),
+				description,
+				counterpartyName: "REWE CITY",
+				currency: "EUR",
+				amountMinor: -499,
+			})),
+			{ importSource: "test" },
+		);
+		await updateTransaction(id, { id: inserted[0], categoryId: label.id });
+		await db
+			.update(transactions)
+			.set({ categoryId: label.id, categorySource: "ai" })
+			.where(eq(transactions.id, inserted[1]));
+		vi.mocked(automaticAccess).mockResolvedValue(true);
+		let prompt = "";
+		vi.mocked(automaticTurn).mockImplementationOnce(async (_, input) => {
+			prompt = input.prompt;
+			return '[{"row":0,"category":0}]';
+		});
+		expect(await fileAutomatically(id)).toEqual([inserted[2]]);
+		expect(prompt).not.toContain("PrivatePreviousText");
+		expect(JSON.parse(prompt).bookings[0].history).toEqual([
+			{ category: 0, count: 1, sameAmount: 1, samePurpose: 1 },
+		]);
 	});
 });
 afterAll(async () => {

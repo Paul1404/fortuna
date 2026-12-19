@@ -68,7 +68,13 @@ async function reconsiderExhausted(
 	if (kind !== "expense" && kind !== "income") return;
 	await tx
 		.update(transactions)
-		.set({ aiReviewed: false, aiRetryAt: null, aiAttempts: 0 })
+		.set({
+			aiReviewed: false,
+			aiRetryAt: null,
+			aiAttempts: 0,
+			aiReason: null,
+			aiReviewedAt: null,
+		})
 		.where(
 			and(
 				eq(transactions.userId, userId),
