@@ -8,6 +8,7 @@ import { ORPCError } from "@orpc/server";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
+import { HISTORY_MESSAGES } from "@/lib/copilot-history";
 import {
 	AccountInput,
 	AccountUpdate,
@@ -1220,36 +1221,44 @@ export const COPILOT_TOOLS: CopilotTool[] = [
 	),
 	tool(
 		"get_transactions",
-		"Read bounded bank transactions and separate broker investment activity in an optional date range, without IBANs.",
+		"Read bank and separate investment activity by date. Both use the same zero-based offset and limit (default 100). Compare bankTotal and investmentTotal and advance offset by limit for more rows. Narrow the date range beyond offset 100000.",
 		v.object({
 			from: v.optional(isoDate),
 			to: v.optional(isoDate),
+			offset: v.optional(
+				v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100_000)),
+			),
 			limit: v.optional(
 				v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)),
 			),
 		}),
-		async (userId, input) => ({
-			bank: (
-				await transactionsSvc.listTransactions(userId, {
+		async (userId, input) => {
+			const [bank, investment] = await Promise.all([
+				transactionsSvc.listTransactions(userId, {
 					...input,
 					sort: "date_desc",
-				})
-			).rows.map((row) => ({
-				id: row.id,
-				date: row.bookingDate,
-				description: row.description,
-				merchant: row.merchantName,
-				amountMinor: row.amountMinor,
-				currency: row.currency,
-				accountName: row.accountName,
-				category: row.categoryName,
-				status: row.status,
-			})),
-			investment: await investmentSourcesSvc.listInvestmentSourceTransactions(
-				userId,
-				input,
-			),
-		}),
+				}),
+				investmentSourcesSvc.listInvestmentSourceTransactionPage(userId, input),
+			]);
+			return {
+				bankTotal: bank.total,
+				investmentTotal: investment.total,
+				investment: investment.rows,
+				bank: bank.rows.map((row) => ({
+					accountId: row.accountId,
+					categoryId: row.categoryId,
+					id: row.id,
+					date: row.bookingDate,
+					description: row.description,
+					merchant: row.merchantName,
+					amountMinor: row.amountMinor,
+					currency: row.currency,
+					accountName: row.accountName,
+					category: row.categoryName,
+					status: row.status,
+				})),
+			};
+		},
 	),
 	tool(
 		"get_recurring_payments",
@@ -1310,9 +1319,14 @@ export const COPILOT_TOOLS: CopilotTool[] = [
 	),
 	tool(
 		"get_fortuna_state",
-		"Reload the compact current Fortuna summary after changes. Use focused tools for detailed records.",
-		EmptyInput,
-		(userId) => focusedFinancialContext(userId, ["base"]),
+		"Reload the current summary. Request transactions for categories, rules and recent bookings, wealth for receivables, contracts for contract IDs or optimization for savings projects.",
+		v.object({
+			focus: v.optional(
+				v.picklist(["transactions", "wealth", "contracts", "optimization"]),
+			),
+		}),
+		(userId, { focus }) =>
+			focusedFinancialContext(userId, focus ? ["base", focus] : ["base"]),
 	),
 	tool(
 		"update_app_settings",
@@ -1607,6 +1621,9 @@ export function classifyCopilotFocus(
 	if (
 		includesAny([
 			"buchung",
+			"umsatz",
+			"umsätz",
+			"umsaetz",
 			"transaktion",
 			"ausgabe",
 			"einnahme",
@@ -1779,7 +1796,7 @@ export function buildCopilotPrompt(
 ) {
 	const salutation = `Herr ${lastName(userName)}`;
 	const transcript = history
-		.slice(-10)
+		.slice(-HISTORY_MESSAGES)
 		.map(
 			(entry) =>
 				`${entry.role === "user" ? salutation : "Herr Körner"}: ${entry.content}`,
@@ -1864,6 +1881,7 @@ export async function focusedFinancialContext(
 						sort: "date_desc",
 					}),
 				]);
+				context.transactionTotal = transactions.total;
 				context.categories = categories;
 				context.rules = rules;
 				context.recurring = recurring;
@@ -1930,7 +1948,7 @@ export async function focusedFinancialContext(
  * thread would keep imitating its own earlier turns.
  * 7: replace completion-target instructions with the calm observation policy.
  */
-const COPILOT_TOOLSET_VERSION = 8;
+export const COPILOT_TOOLSET_VERSION = 9;
 
 async function prepareCopilotThread(
 	client: AppServerClient,

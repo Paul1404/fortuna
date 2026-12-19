@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
+import { copilotHistory } from "@/lib/copilot-history";
 import { errorMessage, reportError, useInvalidateAll } from "@/lib/forms";
 import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
@@ -192,7 +193,7 @@ export function useCopilotChat() {
 			historySource.at(-1)?.content === visibleText
 		)
 			historySource = historySource.slice(0, -1);
-		const history = historySource.slice(-10);
+		const history = copilotHistory(historySource);
 		let attachmentIds = retryRequest?.attachmentIds ?? [];
 		let attachments = retryRequest?.attachments ?? [];
 		if (!retryRequest && files.length > 0) {
