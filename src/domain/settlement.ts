@@ -126,3 +126,14 @@ export function cashDescription(
 	if (category) return category;
 	return direction === "outflow" ? "Barausgabe" : "Bareinnahme";
 }
+
+export function receivableStatus(row: {
+	sourceStatus: "pending" | "cancelled" | "confirmed";
+	isActive: boolean;
+	currentBalanceMinor: number;
+}) {
+	if (row.sourceStatus === "pending") return "vorgemerkt";
+	if (row.sourceStatus === "cancelled") return "Zahlung weggefallen";
+	if (row.isActive) return "offen";
+	return row.currentBalanceMinor === 0 ? "beglichen" : "inaktiv";
+}

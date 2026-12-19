@@ -4,6 +4,7 @@ import {
 	balanceDateProblem,
 	cashDescription,
 	previewPayment,
+	receivableStatus,
 	repaidShare,
 	splitRate,
 	splitSettled,
@@ -137,4 +138,23 @@ describe("cashDescription", () => {
 		expect(cashDescription(null, null, "outflow")).toBe("Barausgabe");
 		expect(cashDescription(undefined, " ", "inflow")).toBe("Bareinnahme");
 	});
+});
+
+it("reserves settlement for confirmed zero balances even on legacy inactive rows", () => {
+	const row = {
+		isActive: false,
+		currentBalanceMinor: 500,
+		sourceStatus: "confirmed" as const,
+	};
+	expect(receivableStatus({ ...row, sourceStatus: "pending" })).toBe(
+		"vorgemerkt",
+	);
+	expect(receivableStatus({ ...row, sourceStatus: "cancelled" })).toBe(
+		"Zahlung weggefallen",
+	);
+	expect(receivableStatus(row)).toBe("inaktiv");
+	expect(receivableStatus({ ...row, isActive: true })).toBe("offen");
+	expect(receivableStatus({ ...row, currentBalanceMinor: 0 })).toBe(
+		"beglichen",
+	);
 });

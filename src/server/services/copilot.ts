@@ -1447,7 +1447,7 @@ export const COPILOT_TOOLS: CopilotTool[] = [
 	),
 	tool(
 		"update_receivable",
-		"Change a receivable's debtor, terms, notes, or status.",
+		"Change a receivable's debtor, terms or notes. Use record_receivable_balance for settlement.",
 		ReceivableUpdate,
 		receivablesSvc.updateReceivable,
 	),
@@ -1923,7 +1923,7 @@ export async function focusedFinancialContext(
  * thread would keep imitating its own earlier turns.
  * 7: replace completion-target instructions with the calm observation policy.
  */
-const COPILOT_TOOLSET_VERSION = 7;
+const COPILOT_TOOLSET_VERSION = 8;
 
 async function prepareCopilotThread(
 	client: AppServerClient,
