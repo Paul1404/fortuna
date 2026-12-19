@@ -308,6 +308,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   `docs/integrations/scalable-capital.md`.
 - The Scalable depot shown under Konten is a read-only view of selected
   `investment_source_accounts`, never a duplicate row in `accounts`. Its
+  labels come from `scalableDepotLabels` using the selected rows. Keep legacy
+  sources outside that numbering and provider IDs out of display names. Its
   holdings and paginated broker activity come from the existing source tables;
   only the source snapshot contributes to net worth. Keep broker transactions
   separate from bank cashflow. Scalable's overview may report aggregate crypto

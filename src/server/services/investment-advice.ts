@@ -121,7 +121,8 @@ export async function investmentPlan(
 		snapshotAt,
 		depotCount: depots.length,
 		transferFrom: source ? { id: source.id, name: source.name } : null,
-		depotLabel: depots.length > 0 ? "Scalable-Depot" : "Depot",
+		depotLabel:
+			depots.length > 1 ? "Scalable Capital" : (depots[0]?.label ?? "Depot"),
 		targets,
 		reserve,
 		plan,

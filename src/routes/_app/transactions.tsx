@@ -608,7 +608,7 @@ function TransactionsPage() {
 								<TableRow>
 									<TableHead>Zeitpunkt</TableHead>
 									<TableHead>Art</TableHead>
-									<TableHead>Wertpapier / Referenz</TableHead>
+									<TableHead>Wertpapier</TableHead>
 									<TableHead>Depot</TableHead>
 									<TableHead className="text-right">Betrag</TableHead>
 									<TableHead>Status</TableHead>
@@ -631,14 +631,15 @@ function TransactionsPage() {
 												{INVESTMENT_TRANSACTION_KIND_LABELS[transaction.kind] ??
 													"—"}
 											</TableCell>
-											<TableCell label="Wertpapier / Referenz">
+											<TableCell label="Wertpapier">
 												<span className="block break-words">
 													{transaction.instrumentName ?? "—"}
 												</span>
-												<span className="block font-mono text-[11px] text-text-muted">
-													{transaction.isin ??
-														`Referenz ···${transaction.sourceId.slice(-8)}`}
-												</span>
+												{transaction.isin ? (
+													<span className="block font-mono text-[11px] text-text-muted">
+														{transaction.isin}
+													</span>
+												) : null}
 											</TableCell>
 											<TableCell label="Depot">
 												{depot ? (

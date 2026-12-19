@@ -78,6 +78,7 @@ export type ProviderValuationConfidence =
 export type ProviderAccountSnapshot = {
 	id: string;
 	provider: string;
+	label?: string;
 	/** "cli"; an older row may still carry a removed source's method. */
 	method: string;
 	linkedAccountId: string | null;
@@ -152,6 +153,7 @@ export type NetWorthBreakdown = {
 	providerBreakdown: {
 		accountId: string;
 		provider: string;
+		label?: string;
 		method: string;
 		cashMinor: number;
 		investmentsMinor: number;
@@ -280,6 +282,7 @@ export function computeNetWorth(input: NetWorthInput): NetWorthBreakdown {
 		providerBreakdown.push({
 			accountId: account.id,
 			provider: account.provider,
+			label: account.label ?? account.provider,
 			method: account.method,
 			cashMinor: providerCash,
 			investmentsMinor: providerInvestments,

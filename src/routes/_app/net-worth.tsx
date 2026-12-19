@@ -378,7 +378,7 @@ function WealthPage() {
 									search={{ page: 1 }}
 									className="inline-flex w-fit items-center gap-1 text-sm text-brand hover:underline sm:col-span-4 pointer-coarse:min-h-11"
 								>
-									Positionen ansehen{" "}
+									{source.label ?? source.provider} öffnen{" "}
 									<ArrowUpRight aria-hidden className="size-4" />
 								</Link>
 							</div>
