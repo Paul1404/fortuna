@@ -1,5 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, ScrollText, ShieldCheck } from "lucide-react";
 import { useState, useTransition } from "react";
 import { FortunaMark } from "@/components/brand";
 import { HeroPanel } from "@/components/hero-panel";
@@ -127,18 +127,18 @@ function LoginPage() {
 						<VersionChip />
 						<ThemeToggle />
 					</div>
-					<div className="mt-1 flex flex-wrap justify-center gap-x-4 text-xs sm:mt-4 text-hero-muted">
+					<div className="mt-3 flex flex-wrap justify-center gap-x-4 border-t border-hero-border pt-2 text-xs text-hero-muted">
 						<Link
 							to="/privacy"
-							className="inline-flex items-center hover:text-hero-text hover:underline pointer-coarse:min-h-11"
+							className="inline-flex items-center gap-1.5 hover:text-hero-text hover:underline pointer-coarse:min-h-11"
 						>
-							Datenschutz
+							<ShieldCheck className="size-3.5" /> Datenschutz
 						</Link>
 						<Link
 							to="/terms"
-							className="inline-flex items-center hover:text-hero-text hover:underline pointer-coarse:min-h-11"
+							className="inline-flex items-center gap-1.5 hover:text-hero-text hover:underline pointer-coarse:min-h-11"
 						>
-							Nutzungsbedingungen
+							<ScrollText className="size-3.5" /> Nutzungsbedingungen
 						</Link>
 					</div>
 				</div>

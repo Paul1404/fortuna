@@ -1105,14 +1105,21 @@ function TransactionEditor({
 					) : null}
 				</div>
 			</div>
-			<p className="-mt-2 break-words text-xs text-text-secondary">
-				{t.description}
-			</p>
-
+			{t.description &&
+			t.description !==
+				(t.merchantName ?? t.counterpartyName ?? t.description) ? (
+				<div className="border-l-2 border-brand/40 pl-3">
+					<h3 className="label-caps">Buchungstext</h3>
+					<p className="mt-1 wrap-anywhere text-sm">{t.description}</p>
+				</div>
+			) : null}
 			{t.bankDetails?.note && t.bankDetails.note !== t.description ? (
-				<p className="break-words text-sm text-text-secondary">
-					{t.bankDetails.note}
-				</p>
+				<div>
+					<h3 className="label-caps">Hinweis der Bank</h3>
+					<p className="mt-1 wrap-anywhere text-sm text-text-secondary">
+						{t.bankDetails.note}
+					</p>
+				</div>
 			) : null}
 			<TransactionReceivable booking={t} onClose={onClose} />
 			<section className="space-y-2" aria-labelledby="d-cat-heading">

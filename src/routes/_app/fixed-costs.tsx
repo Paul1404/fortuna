@@ -1,6 +1,13 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { FileText, Link2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+	Download,
+	FileText,
+	Link2,
+	Plus,
+	RefreshCw,
+	Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -349,26 +356,30 @@ function FixedCostsPage() {
 				</details>
 			) : null}
 
-			<div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
-				<button
-					type="button"
-					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
+			<section
+				className="flex flex-wrap items-center gap-2 border-t border-border pt-4"
+				aria-label="Sparmissionen"
+			>
+				<h2 className="mr-auto text-sm font-semibold max-sm:w-full">
+					Sparmissionen
+				</h2>
+				<Button
+					size="sm"
+					variant="outline"
 					onClick={() =>
 						setEdit({ kind: "mission", row: null, candidate: null })
 					}
 				>
+					<Plus />
 					Sparidee ohne Zahlung anlegen
-				</button>
-
-				<a
-					href="/api/export/optimizations"
-					download
-					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
-				>
-					Sparmissionen als CSV
-				</a>
-			</div>
-
+				</Button>
+				<Button size="sm" variant="ghost" asChild>
+					<a href="/api/export/optimizations" download>
+						<Download />
+						Sparmissionen als CSV
+					</a>
+				</Button>
+			</section>
 			{selected && !edit ? (
 				<ItemDialog
 					item={selected}
@@ -1104,24 +1115,29 @@ function ContractFacts({
 				<Fact label="Vertragsnummer">{contract.contractNumber ?? "—"}</Fact>
 			</dl>
 			{contract.proposal ? (
-				<div className="space-y-1">
-					<p className="text-[11px] text-warning">
-						Fehlt für die Prognose. Laut Buchungen:{" "}
-						{[
-							contract.proposal.startDate
-								? `Beginn ${f.date(contract.proposal.startDate)}`
-								: null,
-							contract.proposal.costMinor
-								? f.money(contract.proposal.costMinor, contract.currency)
-								: null,
-							contract.proposal.frequency
-								? CONTRACT_FREQUENCY_LABELS[contract.proposal.frequency]
-								: null,
-						]
-							.filter(Boolean)
-							.join(", ")}
-						.
-					</p>
+				<div className="flex flex-wrap items-center justify-between gap-3 rounded-control border-l-2 border-warning bg-warning-bg p-3">
+					<div>
+						<p className="text-sm font-medium">
+							Fehlende Vertragsdaten für die Prognose
+						</p>
+						<p className="text-xs text-text-secondary">
+							Vorschlag aus den Buchungen:{" "}
+							{[
+								contract.proposal.startDate
+									? `Beginn ${f.date(contract.proposal.startDate)}`
+									: null,
+								contract.proposal.costMinor
+									? f.money(contract.proposal.costMinor, contract.currency)
+									: null,
+								contract.proposal.frequency
+									? CONTRACT_FREQUENCY_LABELS[contract.proposal.frequency]
+									: null,
+							]
+								.filter(Boolean)
+								.join(", ")}
+							.
+						</p>
+					</div>
 					<Button
 						size="sm"
 						variant="outline"

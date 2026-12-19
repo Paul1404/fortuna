@@ -1,5 +1,5 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { Download, FileUp } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty";
-import { Input, NativeSelect } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import {
 	Table,
@@ -123,7 +123,7 @@ export function ImportsPanel() {
 			(mapping.debit !== undefined && mapping.credit !== undefined));
 
 	return (
-		<div className="space-y-5">
+		<div id="csv" className="scroll-mt-24 space-y-5">
 			<PageHeader
 				level={2}
 				title="Import & Export"
@@ -151,15 +151,19 @@ export function ImportsPanel() {
 								</NativeSelect>
 							</Field>
 							<Field label="CSV-Datei" htmlFor="imp-file">
-								<Input
-									id="imp-file"
-									ref={fileInput}
-									disabled={previewMut.isPending || commit.isPending}
-									type="file"
-									accept=".csv,text/csv,text/plain"
-									onChange={onFile}
-									className="pt-1"
-								/>
+								<div className="relative flex min-h-8 items-center gap-2 rounded-control border border-dashed border-brand/50 bg-brand-subtle px-3 py-1 text-sm font-medium text-brand hover:border-brand focus-within:outline-2 focus-within:outline-focus pointer-coarse:min-h-11">
+									<FileUp className="size-4 shrink-0" />
+									{file ? "Datei wechseln" : "Datei auswählen"}
+									<input
+										id="imp-file"
+										ref={fileInput}
+										disabled={previewMut.isPending || commit.isPending}
+										type="file"
+										accept=".csv,text/csv,text/plain"
+										onChange={onFile}
+										className="absolute inset-0 h-full w-full min-w-0 cursor-pointer opacity-0 disabled:cursor-wait"
+									/>
+								</div>
 							</Field>
 						</div>
 						{accounts.length === 0 ? (
@@ -184,15 +188,21 @@ export function ImportsPanel() {
 						) : null}
 						{preview && file ? (
 							<div className="space-y-4">
-								<p className="text-xs text-text-secondary">
-									{preview.totalRows} Datenzeilen, Trennzeichen{" "}
-									<code className="font-mono">
+								<div className="border-t border-border pt-3">
+									<h3 className="text-sm font-medium">Spalten zuordnen</h3>
+									<p className="mt-1 text-xs text-text-secondary">
+										{preview.totalRows}{" "}
+										{preview.totalRows === 1 ? "Datenzeile" : "Datenzeilen"} mit{" "}
 										{preview.delimiter === "\t"
 											? "Tabulator"
-											: preview.delimiter}
-									</code>
-									. Spalten zuordnen:
-								</p>
+											: preview.delimiter === ";"
+												? "Semikolon"
+												: preview.delimiter === ","
+													? "Komma"
+													: preview.delimiter}{" "}
+										als Trennzeichen
+									</p>
+								</div>
 								<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 									{FIELDS.map((fld) => (
 										<Field
@@ -302,7 +312,7 @@ export function ImportsPanel() {
 				</Card>
 				<Card>
 					<CardHeader title="CSV herunterladen" />
-					<CardBody className="grid gap-2">
+					<CardBody className="divide-y divide-border">
 						{[
 							["transactions", "Transaktionen"],
 							["assets", "Sachwerte mit Bewertungsverlauf"],
@@ -311,12 +321,13 @@ export function ImportsPanel() {
 						].map(([kind, label]) => (
 							<Button
 								key={kind}
-								variant="outline"
+								variant="ghost"
 								asChild
-								className="h-auto min-h-8 min-w-0 justify-start py-2 text-left whitespace-normal wrap-anywhere"
+								className="h-auto min-h-11 w-full min-w-0 justify-between py-2 text-left whitespace-normal wrap-anywhere"
 							>
 								<a href={`/api/export/${kind}`} download>
-									<Download /> {label}
+									<span>{label}</span>
+									<Download className="text-brand" />
 								</a>
 							</Button>
 						))}

@@ -124,6 +124,10 @@ function SettingsPage() {
 		}),
 	);
 	const [ruleDialog, setRuleDialog] = useState<Rule | null | "new">(null);
+	const maxBookings = categories.reduce(
+		(max, c) => Math.max(max, c.transactionCount),
+		1,
+	);
 	const parents = categories.filter((c) => !c.parentId);
 	const catName = (id: string) =>
 		categories.find((c) => c.id === id)?.name ?? "?";
@@ -201,14 +205,20 @@ function SettingsPage() {
 					</CardBody>
 				</Card>
 				<Card>
-					<CardHeader title="Wechselkurse" />
-					<CardBody className="space-y-2 text-sm">
-						<p>
-							Fortuna ruft die Referenzkurse der Europäischen Zentralbank
-							automatisch ab.
-						</p>
-						{fx.date && <p>Letzter Kursstand: {f.date(fx.date)}</p>}
-						<p className="text-text-muted">
+					<CardHeader
+						title="Wechselkurse"
+						subtitle="Automatischer Abruf der EZB-Referenzkurse"
+					/>
+					<CardBody className="space-y-3 text-sm">
+						{fx.date && (
+							<dl className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
+								<dt className="text-sm text-text-secondary">
+									Letzter Kursstand
+								</dt>
+								<dd className="font-mono font-medium">{f.date(fx.date)}</dd>
+							</dl>
+						)}
+						<p className="text-xs text-text-secondary">
 							Für jeden Stichtag gilt der zuletzt bis dahin veröffentlichte
 							Kurs. Beträge ohne passenden Kurs bleiben aus der Summe heraus.
 						</p>
@@ -368,7 +378,19 @@ function SettingsPage() {
 										{CATEGORY_KIND_LABELS[c.kind]}
 									</TableCell>
 									<TableCell className="hidden text-right text-text-secondary sm:table-cell">
-										{c.transactionCount}
+										<div className="flex items-center justify-end gap-3">
+											<span aria-hidden="true" className="w-24">
+												<span
+													className="ml-auto block h-1.5 rounded-l-sm bg-brand/70"
+													style={{
+														width: `${(c.transactionCount / maxBookings) * 100}%`,
+													}}
+												/>
+											</span>
+											<span className="min-w-10 tabular-nums">
+												{c.transactionCount}
+											</span>
+										</div>
 									</TableCell>
 									<RowActions label={`Aktionen für ${c.name}`}>
 										<MenuItem onSelect={() => setCatDialog(c)}>
