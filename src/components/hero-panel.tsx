@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
 import { cn } from "@/lib/utils";
+import "./equity-ring.css";
 
 /**
  * The lit navy surface of the app: a deep gradient panel with soft blooms
@@ -57,7 +58,7 @@ function HeroBlooms() {
 			/>
 			{/* One specular pass on entry, then it stays off-panel to the right. */}
 			<div
-				className="absolute inset-y-0 left-0 w-1/3"
+				className="hero-sheen absolute inset-y-0 left-0 w-1/3"
 				style={{
 					background:
 						"linear-gradient(90deg, transparent, rgba(255,255,255,0.07), transparent)",
@@ -70,7 +71,8 @@ function HeroBlooms() {
 }
 
 /** The whole performance, in seconds; the dot's lap is the first 60% of it. */
-const RING_DURATION_S = 2.6;
+const START_S = 0.21;
+const RING_DURATION_S = 1.29;
 const LAP_FRACTION = 0.6;
 const TICK_COUNT = 90;
 const RING_RADIUS = 88;
@@ -104,15 +106,15 @@ function bezierTimeAt(
 
 /** Seconds into the performance at which the dot passes `angle` on its lap. */
 function lapPassAt(angle: number): number {
-	return RING_DURATION_S * LAP_FRACTION * (angle / 360);
+	return START_S + RING_DURATION_S * LAP_FRACTION * (angle / 360);
 }
 
 /** Seconds at which the settling dot reaches `angle`, `sweep` being its end. */
 function settlePassAt(angle: number, sweep: number): number {
 	const lap = RING_DURATION_S * LAP_FRACTION;
-	if (sweep <= 0) return lap;
+	if (angle >= sweep) return START_S + RING_DURATION_S;
 	const fraction = bezierTimeAt(0.22, 1, 0.36, 1, Math.min(angle / sweep, 1));
-	return lap + (RING_DURATION_S - lap) * fraction;
+	return START_S + lap + (RING_DURATION_S - lap) * fraction;
 }
 
 /**
@@ -147,7 +149,7 @@ export function HeroRing({
 	const circumference = 2 * Math.PI * RING_RADIUS;
 	const swept = circumference * clamped;
 	const sweepAngle = clamped * 360;
-	const settleAt = RING_DURATION_S * LAP_FRACTION;
+	const settleAt = lapPassAt(360);
 	const [run, setRun] = useState(0);
 	const [resting, setResting] = useState(false);
 
@@ -163,14 +165,10 @@ export function HeroRing({
 	const ticks = Array.from({ length: TICK_COUNT }, (_, i) => {
 		const angle = (i * 360) / TICK_COUNT;
 		const lit = angle < sweepAngle;
-		const animation = [
-			`fortuna-tick-pass 0.55s ease-out ${lapPassAt(angle).toFixed(3)}s`,
-			lit
-				? `fortuna-tick-lit 0.4s ease-out ${settlePassAt(angle, sweepAngle).toFixed(3)}s forwards`
-				: null,
-		]
-			.filter(Boolean)
-			.join(", ");
+		// Keep both animations mounted across data refreshes. The final opacity
+		// comes from the current ratio even when it changes after the sweep.
+		const animation = `equity-pass 0.32s ease-out ${lapPassAt(angle).toFixed(3)}s,
+			equity-settle 0.14s ease-out ${settlePassAt(angle, sweepAngle).toFixed(3)}s forwards`;
 		return { angle, lit, animation };
 	});
 
@@ -186,7 +184,7 @@ export function HeroRing({
 				// every opacity set later, and nothing on the ring would fade.
 				style={{
 					animation:
-						"fortuna-ring-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+						"fortuna-ring-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards",
 				}}
 			>
 				{/* Backlight: swells while the dot settles, then rests low. */}
@@ -196,7 +194,7 @@ export function HeroRing({
 					style={{
 						background:
 							"radial-gradient(circle, var(--fortuna-glow) 0%, transparent 62%)",
-						animation: `fortuna-backlight ${RING_DURATION_S + 0.8}s ease-in-out both`,
+						animation: `fortuna-backlight ${RING_DURATION_S + 0.35}s ease-in-out both`,
 					}}
 				/>
 				<svg viewBox="0 0 200 200" className="relative size-full" aria-hidden>
@@ -220,6 +218,16 @@ export function HeroRing({
 						>
 							<feGaussianBlur stdDeviation="3.2" />
 						</filter>
+						<linearGradient
+							id={`${id}-wake`}
+							gradientUnits="userSpaceOnUse"
+							x1="12"
+							x2="100"
+						>
+							<stop stopColor="var(--fortuna-glow)" stopOpacity="0" />
+							<stop offset="0.72" stopColor="var(--fortuna-glow)" />
+							<stop offset="1" stopColor="var(--fortuna-hero-text)" />
+						</linearGradient>
 					</defs>
 					{/* Rim: the thin outer circle the gauge sits inside. */}
 					<circle
@@ -241,7 +249,6 @@ export function HeroRing({
 						strokeWidth="6"
 						opacity="0.3"
 						filter={`url(#${id}-halo)`}
-						style={{ animation: "fortuna-breathe 6s ease-in-out infinite" }}
 					/>
 					{/* Ticks: the gauge itself. Those inside the ratio end up lit. */}
 					<g
@@ -258,8 +265,12 @@ export function HeroRing({
 								x2="100"
 								y2={100 - RING_RADIUS + 3}
 								transform={`rotate(${angle} 100 100)`}
-								opacity={lit ? 0.95 : 0.28}
-								style={{ animation }}
+								opacity="0.28"
+								style={{
+									animation,
+									["--tick-final" as string]: lit ? 0.95 : 0.28,
+									["--tick-width" as string]: lit ? 2.6 : 1.6,
+								}}
 							/>
 						))}
 					</g>
@@ -275,7 +286,7 @@ export function HeroRing({
 						style={{
 							transformBox: "view-box",
 							transformOrigin: "center",
-							animation: `fortuna-ping 0.9s ease-out ${settleAt.toFixed(2)}s both`,
+							animation: `fortuna-ping 0.44s ease-out ${settleAt}s`,
 						}}
 					/>
 					{/* Solid arc: the performance. It fades once the ring rests. */}
@@ -298,7 +309,7 @@ export function HeroRing({
 							["--sweep-from" as string]: `${circumference}`,
 							["--sweep-to" as string]: `${circumference - swept}`,
 							strokeDashoffset: circumference - swept,
-							animation: `fortuna-sweep-lap ${RING_DURATION_S}s linear forwards`,
+							animation: `fortuna-sweep-lap ${RING_DURATION_S}s linear ${START_S}s both`,
 						}}
 					/>
 					{/* The dot: one lap with a comet tail, then the head of the arc. */}
@@ -307,22 +318,18 @@ export function HeroRing({
 							transformBox: "view-box",
 							transformOrigin: "center",
 							["--marker-to" as string]: `${360 + sweepAngle}deg`,
-							animation: `fortuna-marker-lap ${RING_DURATION_S}s linear forwards`,
+							animation: `fortuna-marker-lap ${RING_DURATION_S}s linear ${START_S}s both`,
 						}}
 					>
-						{[1, 2, 3].map((k) => (
-							<circle
-								key={k}
-								cx={100 + RING_RADIUS * Math.sin((-k * 5 * Math.PI) / 180)}
-								cy={100 - RING_RADIUS * Math.cos((-k * 5 * Math.PI) / 180)}
-								r={3.2 - k * 0.7}
-								fill="var(--fortuna-glow)"
-								opacity={0.8 - k * 0.22}
-								style={{
-									animation: `fortuna-trail-out 0.5s ease-out ${(settleAt - 0.1).toFixed(2)}s forwards`,
-								}}
-							/>
-						))}
+						<path
+							d={`M ${100 - RING_RADIUS} 100 A ${RING_RADIUS} ${RING_RADIUS} 0 0 1 100 ${100 - RING_RADIUS}`}
+							fill="none"
+							stroke={`url(#${id}-wake)`}
+							strokeWidth="3"
+							style={{
+								animation: `fortuna-trail-out 0.24s ease-out ${settleAt - 0.08}s forwards`,
+							}}
+						/>
 						<circle
 							cx="100"
 							cy={100 - RING_RADIUS}
@@ -348,9 +355,9 @@ export function HeroRing({
 			/>
 			<div
 				key={`figure-${run}`}
-				className="pointer-events-none absolute inset-0 z-20 grid place-items-center px-6 text-center"
+				className="equity-figure pointer-events-none absolute inset-0 z-20 grid place-items-center px-6 text-center"
 				style={{
-					animation: `fortuna-figure-glow 1.2s ease-out ${(settleAt - 0.1).toFixed(2)}s`,
+					animation: `fortuna-figure-glow 0.65s ease-out ${settleAt - 0.1}s`,
 				}}
 			>
 				{children}
