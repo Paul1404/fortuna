@@ -2,6 +2,7 @@ import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { RecapSentences } from "@/components/desk-recap";
+import { ObservationActions } from "@/components/observation-actions";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,13 +91,16 @@ function Evidence({ observation }: { observation: Observation }) {
 			<summary className="cursor-pointer text-brand pointer-coarse:min-h-11">
 				Warum sehe ich das?
 			</summary>
-			<dl className="mt-2 grid gap-1 sm:grid-cols-2">
+			<dl className="mt-2 grid gap-x-6 rounded-control bg-surface-sunken px-3 sm:grid-cols-2">
 				{Object.entries(observation.evidence)
 					.filter(([key]) => key !== "transactionId")
 					.map(([key, value]) => (
-						<div key={key} className="flex flex-wrap justify-between gap-2">
+						<div
+							key={key}
+							className="flex flex-wrap justify-between gap-2 py-2"
+						>
 							<dt>{evidenceLabel[key] ?? "Weitere Angabe"}</dt>
-							<dd className="font-medium text-text">
+							<dd className="font-medium tabular-nums text-text">
 								{typeof value === "number" &&
 								key.endsWith("Minor") &&
 								observation.currency
@@ -214,8 +218,7 @@ function KoernerPage() {
 							{row.explanation}
 						</p>
 						{row.impactMinor !== null && row.currency ? (
-							<p className="mt-2 text-sm">
-								Finanzieller Kontext:{" "}
+							<p className="mt-2 text-base">
 								<Money amountMinor={row.impactMinor} currency={row.currency} />
 								{row.type === "repeated_small_leak"
 									? " pro Jahr"
@@ -228,39 +231,8 @@ function KoernerPage() {
 				</div>
 				<Evidence observation={row} />
 				{row.status === "open" ? (
-					<div className="mt-3 flex flex-wrap gap-2">
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={update.isPending}
-							onClick={() =>
-								update.mutate({ id: row.id, status: "intentional" })
-							}
-						>
-							Absichtlich
-						</Button>
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={update.isPending}
-							onClick={() =>
-								update.mutate({
-									id: row.id,
-									status: "snoozed",
-									snoozedUntil: new Date(Date.now() + 7 * 86_400_000),
-								})
-							}
-						>
-							7 Tage pausieren
-						</Button>
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={update.isPending}
-							onClick={() => update.mutate({ id: row.id, status: "dismissed" })}
-						>
-							Ausblenden
-						</Button>
+					<div className="mt-3">
+						<ObservationActions id={row.id} />
 					</div>
 				) : row.status !== "resolved" ? (
 					<Button
@@ -283,6 +255,11 @@ function KoernerPage() {
 				title="Hinweise und Entscheidungen"
 				subtitle={
 					<>
+						{open.length === 0 && (
+							<span className="mr-3 font-medium text-text">
+								Keine aktuellen Hinweise.
+							</span>
+						)}
 						Letzte Prüfung{" "}
 						{health?.lastSucceededAt
 							? f.dateTime(health.lastSucceededAt)
@@ -310,9 +287,7 @@ function KoernerPage() {
 					<h2 className="font-display text-xl">Aktuelle Hinweise</h2>
 					{open.map(renderCard)}
 				</section>
-			) : (
-				<p className="text-sm text-text-secondary">Keine aktuellen Hinweise.</p>
-			)}
+			) : null}
 			{snoozed.length ? (
 				<section className="space-y-3">
 					<h2 className="font-display text-xl">Pausiert ({snoozed.length})</h2>
@@ -339,13 +314,25 @@ function KoernerPage() {
 						r &&
 						completedAt &&
 						(task === "month" || profile.weeklyReportEnabled) ? (
-							<p key={task} className="mt-2">
-								{task === "month"
-									? `${germanMonthName(r.period)} ${r.period.slice(0, 4)}`
-									: `Sieben Tage bis ${f.date(r.period)}`}{" "}
-								<Money amountMinor={r.netMinor} currency={r.currency} /> (Stand{" "}
-								{f.dateTime(completedAt)})
-							</p>
+							<div
+								key={task}
+								className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 border-t border-border py-2"
+							>
+								<span>
+									{task === "month"
+										? `${germanMonthName(r.period)} ${r.period.slice(0, 4)}`
+										: `Sieben Tage bis ${f.date(r.period)}`}
+									<span className="block text-xs text-text-muted">
+										Stand {f.dateTime(completedAt)}
+									</span>
+								</span>
+								<Money
+									amountMinor={r.netMinor}
+									currency={r.currency}
+									signed
+									tone="auto"
+								/>
+							</div>
 						) : null,
 					)}
 				</details>
@@ -356,7 +343,7 @@ function KoernerPage() {
 						title="Wochenbericht"
 						subtitle={`Stand ${f.date(report.asOf)}`}
 					/>
-					<CardBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+					<CardBody className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>div]:space-y-1 [&>div]:text-lg">
 						<div>
 							<p className="text-xs text-text-muted">Nettovermögen</p>
 							<Money
@@ -395,7 +382,7 @@ function KoernerPage() {
 								signed
 							/>
 						</div>
-						<p className="text-xs text-text-secondary col-span-full">
+						<p className="border-t border-border pt-3 text-xs text-text-secondary col-span-full">
 							Die Veränderung enthält auch Einzahlungen und Auszahlungen.
 						</p>
 					</CardBody>
@@ -444,7 +431,7 @@ function KoernerPage() {
 								<p className="text-sm font-medium">{goalMonths} Monate</p>
 							</div>
 						) : null}
-						<p className="text-xs text-text-secondary sm:col-span-3">
+						<p className="border-t border-border pt-3 text-xs text-text-secondary sm:col-span-3">
 							Lineare Sparratenrechnung ohne Rendite, Steuern und
 							Wertänderungen.
 						</p>

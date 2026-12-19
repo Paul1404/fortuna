@@ -181,10 +181,10 @@ export function Sidebar({
 												compact
 												countUp={false}
 												weight="normal"
-												className="text-[10px] text-nav-muted"
+												className="text-[11px] tabular-nums text-nav-text"
 											/>
 										) : navAmount(href) ? (
-											<span className="amount text-[10px] text-nav-muted">
+											<span className="amount text-[11px] tabular-nums text-nav-text">
 												{navAmount(href)}
 											</span>
 										) : null}
@@ -199,18 +199,18 @@ export function Sidebar({
 	);
 
 	const footer = (
-		<div className="border-t border-nav-border px-3 py-3">
+		<div className="px-3 py-3">
 			<button
 				type="button"
 				onClick={() => {
 					setHiddenDraft(hideableOnly(settings?.hiddenNavItems ?? []));
 					setCustomizeOpen(true);
 				}}
-				className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active sm:pointer-fine:min-h-0"
+				className="mb-3 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active focus-visible:outline-2 focus-visible:outline-focus sm:pointer-fine:min-h-0"
 			>
 				<SlidersHorizontal className="size-3.5" /> Menü anpassen
 			</button>
-			<div className="flex items-center justify-between gap-2 pointer-coarse:flex-wrap">
+			<div className="flex flex-wrap items-center justify-between gap-2 border-y border-nav-border px-2 py-3">
 				<div className="min-w-0">
 					<p className="break-words text-xs font-medium text-nav-active">
 						{userName}
@@ -223,7 +223,7 @@ export function Sidebar({
 				type="button"
 				onClick={logout}
 				disabled={pending}
-				className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active sm:pointer-fine:min-h-0"
+				className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-nav-text hover:bg-nav-raised hover:text-nav-active focus-visible:outline-2 focus-visible:outline-focus sm:pointer-fine:min-h-0"
 			>
 				<LogOut className="size-3.5" /> Abmelden
 			</button>

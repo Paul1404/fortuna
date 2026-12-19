@@ -6,10 +6,10 @@ import {
 	ExternalLink,
 	FileText,
 	Image,
+	MessageCircleMore,
 	Paperclip,
 	RotateCcw,
 	Send,
-	Sparkles,
 	Square,
 	Trash2,
 	UploadCloud,
@@ -484,7 +484,7 @@ export function ChatMessages({
 								key={suggestion}
 								variant="outline"
 								size="sm"
-								className="h-auto min-h-7 whitespace-normal py-1 text-left"
+								className="h-auto min-h-7 whitespace-normal py-1 text-left pointer-coarse:min-h-11"
 								onClick={() => chat.send(suggestion)}
 							>
 								{suggestion}
@@ -837,7 +837,7 @@ export function CopilotConnectGate({ children }: { children: ReactNode }) {
 	if (status.connected) return <>{children}</>;
 	return (
 		<Card>
-			<CardHeader title="Konto verbinden" />
+			{login ? <CardHeader title="Konto verbinden" /> : null}
 			<CardBody className="space-y-4">
 				{login ? (
 					<div className="rounded-md border border-brand/30 bg-brand-subtle p-4">
@@ -874,19 +874,26 @@ export function CopilotConnectGate({ children }: { children: ReactNode }) {
 						</p>
 					</div>
 				) : (
-					<>
-						<p className="text-sm text-text-secondary">
-							Melden Sie sich bei OpenAI an, um mit Herrn Körner über Ihre
-							Buchungen zu sprechen. Fortuna speichert die Sitzung
-							verschlüsselt.
-						</p>
+					<div className="flex flex-wrap items-center gap-4 pt-4">
+						<div className="min-w-0 flex-1 basis-80">
+							<h2 className="text-[15px] font-semibold text-text">
+								Gespräch mit Herrn Körner
+							</h2>
+							<p className="mt-1 text-sm text-text-secondary">
+								Melden Sie sich bei OpenAI an, um Fragen zu Ihren Buchungen zu
+								stellen.
+							</p>
+							<p className="mt-1 text-xs text-text-muted">
+								Fortuna speichert die Sitzung verschlüsselt.
+							</p>
+						</div>
 						<Button
 							onClick={() => startLogin.mutate(undefined)}
 							disabled={startLogin.isPending}
 						>
-							<Sparkles /> Mit ChatGPT verbinden
+							<MessageCircleMore /> Mit ChatGPT verbinden
 						</Button>
-					</>
+					</div>
 				)}
 			</CardBody>
 		</Card>

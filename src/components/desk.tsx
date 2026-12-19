@@ -12,12 +12,12 @@ import { toast } from "sonner";
 import { CategoryReviewDialog } from "@/components/category-review";
 import { LiquidityFlow } from "@/components/charts/liquidity-flow";
 import { InvestDialog } from "@/components/investment-advice";
+import { ObservationActions } from "@/components/observation-actions";
 import { ReservePot } from "@/components/reserve-pot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import type {
 	DeskAction,
 	DeskFiled,
@@ -156,18 +156,24 @@ export function DeskSections({
 			{today.filing.pending + today.filing.automatic > 0 ? (
 				<Link
 					to="/transactions"
-					className="block px-1 text-sm text-text-secondary hover:underline"
+					className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-brand px-3 text-sm text-text-secondary hover:bg-brand-subtle"
 				>
-					Ohne Kategorie:{" "}
-					{[
-						today.filing.automatic
-							? `${today.filing.automatic} in automatischer Prüfung`
-							: null,
-						today.filing.pending ? `${today.filing.pending} vorgemerkt` : null,
-					]
-						.filter(Boolean)
-						.join(", ")}
-					. Alle Umsätze ansehen
+					<span className="font-medium text-text">Ohne Kategorie</span>
+					<span>
+						{[
+							today.filing.automatic
+								? `${today.filing.automatic} in automatischer Prüfung`
+								: null,
+							today.filing.pending
+								? `${today.filing.pending} vorgemerkt`
+								: null,
+						]
+							.filter(Boolean)
+							.join(", ")}
+					</span>
+					<span className="ml-auto inline-flex items-center gap-1 text-brand">
+						Alle Umsätze <ArrowRight className="size-4" />
+					</span>
 				</Link>
 			) : null}
 			{children}
@@ -209,8 +215,11 @@ function TodayCard({
 			<CardHeader
 				title="Braucht Ihre Entscheidung"
 				action={
-					<Link to="/hr-koerner" className="text-xs text-brand hover:underline">
-						Hinweise und Entscheidungen
+					<Link
+						to="/hr-koerner"
+						className="inline-flex items-center gap-1 text-xs text-brand hover:underline pointer-coarse:min-h-11"
+					>
+						Hinweise und Entscheidungen <ArrowRight className="size-3" />
 					</Link>
 				}
 			/>
@@ -300,58 +309,6 @@ function TaskAction({ task, onOpen }: { task: DeskTask; onOpen: () => void }) {
 		>
 			{actionLabel(action)}
 		</Button>
-	);
-}
-
-function ObservationActions({ id }: { id: string }) {
-	const invalidate = useInvalidateAll();
-	const update = useMutation(
-		orpc.hrKoerner.updateObservation.mutationOptions({
-			onSuccess: async () => {
-				await invalidate();
-				toast.success("Hinweis aktualisiert");
-			},
-			onError: reportError,
-		}),
-	);
-	// Three equal-weight buttons wrapped into two lines on a phone for every
-	// observation; one trigger keeps the row calm and the choices explained.
-	return (
-		<Menu>
-			<MenuTrigger asChild>
-				<Button variant="outline" size="sm" disabled={update.isPending}>
-					Entscheiden <ChevronDown />
-				</Button>
-			</MenuTrigger>
-			<MenuContent>
-				<MenuItem onSelect={() => update.mutate({ id, status: "intentional" })}>
-					Absichtlich
-					<span className="text-xs text-text-muted">
-						So gewollt, nicht mehr melden
-					</span>
-				</MenuItem>
-				<MenuItem
-					onSelect={() =>
-						update.mutate({
-							id,
-							status: "snoozed",
-							snoozedUntil: new Date(Date.now() + 7 * 86_400_000),
-						})
-					}
-				>
-					7 Tage pausieren
-					<span className="text-xs text-text-muted">
-						Danach wieder vorlegen
-					</span>
-				</MenuItem>
-				<MenuItem onSelect={() => update.mutate({ id, status: "dismissed" })}>
-					Ausblenden
-					<span className="text-xs text-text-muted">
-						Diesen Hinweis verwerfen
-					</span>
-				</MenuItem>
-			</MenuContent>
-		</Menu>
 	);
 }
 

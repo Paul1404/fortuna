@@ -1,17 +1,8 @@
 import { ChevronDown } from "lucide-react";
-import {
-	type ReservePot as Pot,
-	reservePotState,
-	reservePotText,
-} from "@/domain/progress";
+import type { ReservePot as Pot } from "@/domain/progress";
 import { Money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/**
- * The reserve as a pot that fills: liquid bank cash against the one reserve
- * (`requiredReserve`). A full pot says so and nothing more; the sentence on
- * how the reserve came about opens on a tap.
- */
 export function ReservePot({
 	pot,
 	currency,
@@ -21,50 +12,87 @@ export function ReservePot({
 	currency: string;
 	className?: string;
 }) {
-	const filled = Math.min(pot.bankCashMinor, pot.reserveMinor);
+	const covered = Math.min(pot.bankCashMinor, pot.reserveMinor);
+	const coverage = covered > 0 && pot.percent === 0 ? "< 1" : pot.percent;
 	return (
-		<details className={cn("group min-w-0", className)}>
-			<summary
-				className="cursor-pointer list-none space-y-1.5 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
-				aria-label={`${reservePotText(pot, currency)}. Grundlage zeigen`}
-			>
-				<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
-					<span className="flex items-center gap-1 text-text-secondary">
-						Reserve
-						<ChevronDown
+		<details className={cn("@container group min-w-0", className)}>
+			<summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-5 gap-y-3 rounded-control outline-offset-4 focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+				<span className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+					<span className="relative grid size-16 shrink-0 place-items-center text-sm font-semibold tabular-nums">
+						<svg
+							viewBox="0 0 64 64"
 							aria-hidden
-							className="size-3.5 text-text-muted transition-transform group-open:rotate-180"
-						/>
-					</span>
-					<span className="min-w-0 break-words text-text">
-						<Money amountMinor={filled} currency={currency} weight="medium" />{" "}
-						<span className="text-text-muted">von</span>{" "}
-						<Money
-							amountMinor={pot.reserveMinor}
-							currency={currency}
-							weight="normal"
-						/>{" "}
-						<span
-							className={cn(
-								"font-medium",
-								pot.full ? "text-positive" : "text-text-secondary",
-							)}
+							className="absolute inset-0 -rotate-90 fill-none"
+							strokeWidth="5"
 						>
-							({reservePotState(pot)})
+							<circle
+								cx="32"
+								cy="32"
+								r="28"
+								stroke="currentColor"
+								className="text-border"
+							/>
+							{covered > 0 && (
+								<circle
+									cx="32"
+									cy="32"
+									r="28"
+									pathLength="100"
+									strokeDasharray={`${(100 * covered) / pot.reserveMinor} 100`}
+									stroke="currentColor"
+									className={pot.full ? "text-positive" : "text-brand"}
+								/>
+							)}
+						</svg>
+						{coverage} %
+					</span>
+					<span className="min-w-0 break-words">
+						<span className="block text-[15px] font-semibold text-text">
+							{covered === 0 ? "Reserve leer" : "Reserve"}
+						</span>
+						<span className="text-sm text-text-secondary">
+							{pot.full ? (
+								"Vollständig gedeckt"
+							) : (
+								<>
+									Es fehlen{" "}
+									<Money
+										amountMinor={pot.reserveMinor - covered}
+										currency={currency}
+										weight="medium"
+									/>
+								</>
+							)}
 						</span>
 					</span>
-				</div>
-				<div
-					aria-hidden
-					className="h-1.5 w-full overflow-hidden rounded-[2px] bg-surface-sunken"
-				>
-					<div
-						className={cn("h-full", pot.full ? "bg-positive" : "bg-brand")}
-						style={{ width: `${pot.percent}%` }}
+				</span>
+				<span className="order-last flex grow basis-full flex-wrap justify-between gap-x-5 gap-y-2 @min-[38rem]:order-none @min-[38rem]:basis-60">
+					<span>
+						<span className="block text-xs text-text-secondary">Verfügbar</span>
+						<Money amountMinor={pot.bankCashMinor} currency={currency} />
+					</span>
+					<span>
+						<span className="block text-xs text-text-secondary">
+							Reserveziel
+						</span>
+						<Money amountMinor={pot.reserveMinor} currency={currency} />
+					</span>
+				</span>
+				<span className="flex items-center gap-1 text-xs font-medium text-brand group-hover:underline pointer-coarse:min-h-11">
+					<span className="@max-[38rem]:sr-only">Berechnung</span>
+					<ChevronDown
+						aria-hidden
+						className="size-4 transition-transform group-open:rotate-180"
 					/>
-				</div>
+				</span>
 			</summary>
-			<p className="mt-1.5 break-words text-xs text-text-muted">{pot.note}</p>
+			<div className="mt-3 space-y-1 border-l-2 border-brand pl-3 text-sm text-text-secondary">
+				<p>
+					Davon für die Reserve{" "}
+					<Money amountMinor={covered} currency={currency} />
+				</p>
+				<p className="break-words">{pot.note}</p>
+			</div>
 		</details>
 	);
 }
