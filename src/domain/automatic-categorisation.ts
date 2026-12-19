@@ -1,5 +1,10 @@
 import type { BankTransactionDetails } from "./bank-transaction-details";
-import { companyName, evidenceType, genericCard } from "./filing-evidence";
+import {
+	cardIssuer,
+	companyName,
+	evidenceType,
+	genericCard,
+} from "./filing-evidence";
 import { slugify } from "./normalize";
 
 type Choice = { name: string; kind: string };
@@ -56,6 +61,8 @@ const business =
 	/\b(?:gmbh|ag|kg|ltd|inc|se|ug|gbr|sarl|ohg|co|rewe|edeka|aldi|lidl|dm|rossmann|netto|ikea|shell|aral|paypal|amazon|ebay|sumup|visa|mastercard|db|deutsche post|deutsche bahn|telekom|vodafone|media markt|burger king|mc donalds|apple|google|netflix|spotify|online|store|supercenter|discount|express|coffee|market|food|center|city|fitness|pizza|cafe|café|karte|kartenzahlung|tanken|tank|oil|elektro|systems|solutions|digital|media|group|sports|games|software|studios|cinema|cinemas|tickets|travel|airlines|logistics|gastro|klinik|theater|kino|verlag|buchhandlung|mode|drogerie|boutique|textil|bistro|grill|imbiss|bar|pub|garten|baumarkt|design|auto|autos|leasing|centre|schuhe|outlet|sport|strom|gas|wasser|internet|hosting|verkehr|abo|beitrag|unterricht)\b|bank|markt|bäcker|kasse|apotheke|tankstelle|restaurant|hotel|verein|stadtwerke|versicher|handel|service|bahn|shop|werkstatt|praxis|technik|mobil|energie/i;
 
 function context(booking: Booking) {
+	if (evidenceType(booking) === "closure")
+		return { merchant: "", description: "Auflösung Konto" };
 	const details = booking.bankDetails;
 	const company = companyName(booking);
 	const names = [
@@ -115,6 +122,8 @@ function context(booking: Booking) {
 
 function supported(booking: Booking) {
 	if (["statement", "closure"].includes(evidenceType(booking))) return false;
+	if (cardIssuer(booking) && !booking.bankDetails?.merchantCategoryCode)
+		return false;
 	if (booking.sector) return true;
 	if (
 		!booking.bankDetails?.merchantCategoryCode &&
@@ -128,7 +137,7 @@ function supported(booking: Booking) {
 	const { merchant, description, purpose, bankText, mcc } = context(booking);
 	return Boolean(
 		mcc ||
-			booking.history?.length ||
+			booking.history?.some((h) => h.count >= 2) ||
 			[merchant, description, purpose, bankText].some(
 				(v) =>
 					!genericCard(v) &&
