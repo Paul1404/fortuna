@@ -4,7 +4,6 @@ import {
 	ArrowLeftRight,
 	LogOut,
 	Menu,
-	NotebookPen,
 	Scale,
 	Search,
 	SlidersHorizontal,
@@ -25,6 +24,7 @@ import { useFormat } from "@/lib/format";
 import { reportError, useInvalidateAll } from "@/lib/forms";
 import { indicativeNetWorth, useMarketPulse } from "@/lib/market-pulse";
 import {
+	DASHBOARD,
 	HIDEABLE_NAV_ITEMS,
 	hideableOnly,
 	NAV_GROUPS,
@@ -217,7 +217,7 @@ export function Sidebar({
 				<div className="flex h-12 items-center justify-between pr-1.5 pl-4">
 					<Link
 						to="/"
-						aria-label="Fortuna, zu Hr. Körner"
+						aria-label="Fortuna, zum Dashboard"
 						onClick={() => setOpen(false)}
 					>
 						<FortunaLockup className="text-nav-active" />
@@ -256,7 +256,7 @@ export function Sidebar({
 				<div className="flex h-14 items-center justify-between border-b border-nav-border px-5">
 					<Link
 						to="/"
-						aria-label="Fortuna, zu Hr. Körner"
+						aria-label="Fortuna, zum Dashboard"
 						className="rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-focus"
 					>
 						<FortunaLockup className="text-nav-active" />
@@ -281,7 +281,7 @@ export function Sidebar({
 			<Dialog open={customizeOpen} onOpenChange={setCustomizeOpen}>
 				<DialogContent
 					title="Menü anpassen"
-					description="Ausgeblendete Bereiche bleiben erreichbar. Hr. Körner, Einstellungen und dieser Schalter bleiben immer sichtbar."
+					description="Ausgeblendete Bereiche bleiben erreichbar. Dashboard, Einstellungen und dieser Schalter bleiben immer sichtbar."
 				>
 					<div className="max-h-[55dvh] space-y-4 overflow-y-auto pr-1">
 						{NAV_GROUPS.map((group) => {
@@ -350,7 +350,7 @@ export function Sidebar({
  * entries the owner hid stay hidden here too.
  */
 const PHONE_TABS = [
-	{ href: "/", label: "Hr. Körner", icon: NotebookPen, exact: true },
+	DASHBOARD,
 	{
 		href: "/transactions",
 		label: "Umsätze",

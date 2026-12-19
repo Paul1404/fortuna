@@ -24,6 +24,13 @@ export type NavItem = {
 };
 export type NavGroup = { label: string | null; items: NavItem[] };
 
+export const DASHBOARD = {
+	href: "/",
+	label: "Dashboard",
+	icon: NotebookPen,
+	exact: true,
+} as const;
+
 /**
  * The menu as the owner decided it on 27.09.2026: the desk, then what there
  * is, what moves, and what to do with it. Übersicht and Rückblick merged into
@@ -39,7 +46,7 @@ export const NAV_GROUPS: NavGroup[] = [
 			// The desk embeds the conversation and works the open findings, so
 			// "Gespräch" and the findings history are reached from there and from
 			// the search, not from the menu (PALETTE_ONLY_ITEMS).
-			{ href: "/", label: "Hr. Körner", icon: NotebookPen, exact: true },
+			DASHBOARD,
 			{ href: "/net-worth", label: "Vermögen", icon: Scale },
 			{ href: "/accounts", label: "Konten & Depots", icon: Wallet },
 			{ href: "/assets", label: "Sachwerte", icon: Gem },

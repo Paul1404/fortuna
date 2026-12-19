@@ -38,7 +38,7 @@ describe("saved navigation visibility", () => {
 	});
 	it("follows the owner's menu of 27.09.2026", () => {
 		expect(ALL_NAV_ITEMS.map((item) => [item.href, item.label])).toEqual([
-			["/", "Hr. Körner"],
+			["/", "Dashboard"],
 			["/net-worth", "Vermögen"],
 			["/accounts", "Konten & Depots"],
 			["/assets", "Sachwerte"],

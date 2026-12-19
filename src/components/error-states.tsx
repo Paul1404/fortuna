@@ -11,7 +11,7 @@ export function NotFoundView() {
 					Diese Seite existiert nicht oder wurde verschoben.
 				</p>
 				<Button asChild className="mt-6">
-					<Link to="/">Zur Startseite</Link>
+					<Link to="/">Zum Dashboard</Link>
 				</Button>
 			</div>
 		</div>
@@ -46,7 +46,7 @@ export function ErrorView({
 						</Button>
 					) : null}
 					<Button asChild>
-						<Link to="/">Zur Startseite</Link>
+						<Link to="/">Zum Dashboard</Link>
 					</Button>
 				</div>
 			</div>

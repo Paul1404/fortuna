@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.65.8 - 2026-12-19
+
+- Die Startseite heißt jetzt im Menü, in der Suche und im Browser-Tab „Dashboard“. Der Assistent heißt weiterhin Hr. Körner.
+
 ## 0.65.7 - 2026-12-19
 
 - Vorgemerkte Forderungen zeigen den Status der Bankbuchung. Erst ein erfasster Restbetrag von null kennzeichnet eine Forderung als beglichen. Die Bearbeitung der Stammdaten ändert den Zahlungsstand nicht mehr.
