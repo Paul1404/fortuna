@@ -255,6 +255,12 @@ export function ConnectionsPanel({
 			onError: reportError,
 		}),
 	);
+	const reconnect = useMutation(
+		orpc.connections.reconnect.mutationOptions({
+			onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
+			onError: reportError,
+		}),
+	);
 	const connectRemise = useMutation(
 		orpc.remise.connect.mutationOptions({
 			onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
@@ -397,6 +403,7 @@ export function ConnectionsPanel({
 										) : null}
 										{c.provider === "enable-banking" &&
 										!c.canSync &&
+										!c.canReconnect &&
 										c.status !== "disconnected" ? (
 											<span className="block text-[11px] text-text-muted">
 												Freigabe in Fortuna noch offen. Bankanmeldung beenden
@@ -416,7 +423,7 @@ export function ConnectionsPanel({
 									<TableCell label="Status">
 										<Badge
 											variant={
-												c.status === "active"
+												c.status === "active" && !c.canReconnect
 													? "positive"
 													: c.status === "error"
 														? "negative"
@@ -429,7 +436,7 @@ export function ConnectionsPanel({
 												expired: "Abgelaufen",
 												error: "Fehler",
 												disconnected: "Getrennt",
-											}[c.status] ?? c.status}
+											}[c.canReconnect ? "expired" : c.status] ?? c.status}
 										</Badge>
 									</TableCell>
 									<TableCell
@@ -449,6 +456,23 @@ export function ConnectionsPanel({
 									</TableCell>
 									<TableCell className="text-right">
 										<div className="flex flex-wrap justify-end gap-1">
+											{c.canReconnect ? (
+												<Button
+													size="sm"
+													disabled={
+														reconnect.isPending ||
+														disconnect.isPending ||
+														removeConnection.isPending ||
+														Boolean(
+															c.automaticRetryAt && c.automaticRetryAt > now,
+														)
+													}
+													onClick={() => reconnect.mutate({ id: c.id })}
+												>
+													<RefreshCw />
+													Erneut verbinden
+												</Button>
+											) : null}
 											{c.canSync &&
 											!(
 												c.status === "active" &&
@@ -474,7 +498,7 @@ export function ConnectionsPanel({
 													variant="ghost"
 													size="sm"
 													className="text-text-muted"
-													disabled={disconnect.isPending}
+													disabled={disconnect.isPending || reconnect.isPending}
 													onClick={() => {
 														if (
 															confirm(
@@ -493,7 +517,9 @@ export function ConnectionsPanel({
 												variant="ghost"
 												size="sm"
 												className="text-text-muted"
-												disabled={removeConnection.isPending}
+												disabled={
+													removeConnection.isPending || reconnect.isPending
+												}
 												onClick={() => {
 													if (
 														confirm(
