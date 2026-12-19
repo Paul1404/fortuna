@@ -60,7 +60,7 @@ async function uniqueSlug(
 	return slug;
 }
 
-async function reconsiderExhausted(
+async function reconsiderOpen(
 	userId: string,
 	kind: Category["kind"],
 	tx: DbOrTx,
@@ -78,7 +78,7 @@ async function reconsiderExhausted(
 		.where(
 			and(
 				eq(transactions.userId, userId),
-				eq(transactions.aiReviewed, true),
+				sql`(${transactions.aiReviewed} or ${transactions.aiRetryAt} is not null)`,
 				eq(transactions.status, "booked"),
 				sql`${transactions.categoryId} is null and ${transactions.transferGroupId} is null and ${transactions.type} <> 'transfer' and ${transactions.categorySource} is distinct from 'manual'`,
 				kind === "expense"
@@ -104,6 +104,7 @@ export async function createCategory(
 		color?: string | null;
 	},
 	executor: DbOrTx = db,
+	origin: "owner" | "ai" = "owner",
 ): Promise<Category> {
 	return executor.transaction(async (tx) => {
 		await lockCategoryCreation(userId, tx);
@@ -136,7 +137,7 @@ export async function createCategory(
 				sortOrder: 500,
 			})
 			.returning();
-		await reconsiderExhausted(userId, row.kind, tx);
+		if (origin === "owner") await reconsiderOpen(userId, row.kind, tx);
 		return row;
 	});
 }
@@ -202,7 +203,7 @@ export async function updateCategory(
 			.where(and(eq(categories.id, input.id), eq(categories.userId, userId)))
 			.returning();
 		if (row.kind !== target.kind || row.name !== target.name)
-			await reconsiderExhausted(userId, row.kind, tx);
+			await reconsiderOpen(userId, row.kind, tx);
 		return row;
 	});
 }

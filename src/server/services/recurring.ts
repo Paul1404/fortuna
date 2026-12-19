@@ -405,7 +405,9 @@ export async function runRecurringDetection(userId: string): Promise<{
 				description: transactions.description,
 				merchantName: transactions.merchantName,
 				counterpartyName: transactions.counterpartyName,
-				categoryId: transactions.categoryId,
+				categoryId: sql<
+					string | null
+				>`case when ${transactions.categorySource} <> 'ai' then ${transactions.categoryId} end`,
 				transferGroupId: transactions.transferGroupId,
 				recurringPaymentId: transactions.recurringPaymentId,
 			})

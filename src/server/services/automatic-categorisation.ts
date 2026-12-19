@@ -1,9 +1,15 @@
+import { createHmac } from "node:crypto";
 import { and, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import {
 	classificationPicks,
 	classificationRequest,
 	type FilingReason,
 } from "@/domain/automatic-categorisation";
+import {
+	companyName,
+	evidenceType,
+	genericCard,
+} from "@/domain/filing-evidence";
 import { normalizeDescription, slugify } from "@/domain/normalize";
 import { db } from "@/server/db";
 import { categories, transactions as t } from "@/server/db/schema";
@@ -12,12 +18,13 @@ import { categoryReview } from "./categorisation";
 import { automaticAccess, automaticTurn } from "./copilot";
 import { CopilotOperationBusyError } from "./copilot-operation-lock";
 import { fileReviewed } from "./desk";
+import { researchCompanies, type Sector, sectors } from "./merchant-sector";
 import { bankSyncInProgress } from "./sync-coalescing";
 
 const batchSize = 20;
 const version = sql<string>`xmin::text`;
 
-function eligible(userId: string) {
+function eligible(userId: string, retry = false) {
 	return and(
 		eq(t.userId, userId),
 		eq(t.status, "booked"),
@@ -25,7 +32,7 @@ function eligible(userId: string) {
 		isNull(t.transferGroupId),
 		isNull(t.categoryId),
 		sql`${t.categorySource} is distinct from 'manual'`,
-		eq(t.aiReviewed, false),
+		retry ? undefined : eq(t.aiReviewed, false),
 	);
 }
 
@@ -41,10 +48,49 @@ export async function fileAutomatically(userId: string, offline = false) {
 	return done;
 }
 
-async function fileBatch(userId: string, offline: boolean) {
+type RetryEntry = { id: string; version: string; sector?: Sector };
+export async function retryWithEvidence(userId: string, entries: RetryEntry[]) {
+	if (
+		!entries.length ||
+		entries.length > batchSize ||
+		new Set(entries.map((e) => e.id)).size !== entries.length ||
+		entries.some(
+			(e) =>
+				!e.id ||
+				!/^\d+$/.test(e.version) ||
+				(e.sector !== undefined && !sectors.includes(e.sector)),
+		)
+	)
+		throw new Error("Invalid retry scope");
+	return (await fileBatch(userId, true, entries)).ids;
+}
+
+async function fileBatch(
+	userId: string,
+	offline: boolean,
+	retry?: RetryEntry[],
+) {
 	const ready = and(
-		eligible(userId),
-		or(isNull(t.aiRetryAt), lt(t.aiRetryAt, new Date())),
+		eligible(userId, !!retry),
+		retry
+			? and(
+					sql`(${t.aiReviewed} or ${t.aiAttempts}>0)`,
+					inArray(t.aiReason, [
+						"abstained",
+						"no_evidence",
+						"invalid_choice",
+						"invalid_label",
+						"duplicate",
+						"card_review",
+						"possible_transfer",
+					]),
+					or(
+						...retry.map((e) =>
+							and(eq(t.id, e.id), sql`xmin::text = ${e.version}`),
+						),
+					),
+				)
+			: or(isNull(t.aiRetryAt), lt(t.aiRetryAt, new Date())),
 	);
 	const candidates = await db
 		.select({ id: t.id })
@@ -56,7 +102,7 @@ async function fileBatch(userId: string, offline: boolean) {
 		return { ids: [], more: false };
 	const ids = candidates.map((r) => r.id);
 	const review = await categoryReview(userId, { ids });
-	const filed = await fileReviewed(userId, review, offline);
+	const filed = await fileReviewed(userId, review, offline, retry);
 	const done = filed.transactionIds;
 	const remaining = [...review.uncertain, ...review.unknown].map((r) => r.id);
 	if (!remaining.length || !(await automaticAccess(userId)))
@@ -78,12 +124,17 @@ async function fileBatch(userId: string, offline: boolean) {
 		.orderBy(categories.sortOrder, categories.id);
 	const leased = await db
 		.update(t)
-		.set({ aiRetryAt: new Date(Date.now() + 15 * 60_000) })
+		.set({
+			aiRetryAt: new Date(Date.now() + 15 * 60_000),
+			aiReviewed: false,
+			aiReason: null,
+		})
 		.where(and(ready, inArray(t.id, remaining)))
 		.returning({
 			id: t.id,
 			description: t.description,
 			merchantId: t.merchantId,
+			counterpartyIban: t.counterpartyIban,
 			bookingDate: t.bookingDate,
 			currency: t.currency,
 			bankDetails: t.bankDetails,
@@ -94,10 +145,25 @@ async function fileBatch(userId: string, offline: boolean) {
 			version,
 		});
 	if (!leased.length) return { ids: done, more: false };
-	const merchants = leased.flatMap((r) => (r.merchantId ? [r.merchantId] : []));
+	const merchants = leased.flatMap((r) =>
+		r.merchantId && !genericCard(r.merchantName) ? [r.merchantId] : [],
+	);
+	const hints = new Map(retry?.map((e) => [e.id, e.sector]));
+	const publicSectors = await researchCompanies(
+		leased
+			.filter(
+				(r) =>
+					!hints.get(r.id) &&
+					!r.bankDetails?.merchantCategoryCode &&
+					!["statement", "closure"].includes(evidenceType(r)),
+			)
+			.map((r) => ({ ...r, merchantName: null })),
+	);
 	const prior = await db
 		.select({
 			merchantId: t.merchantId,
+			counterpartyIban: t.counterpartyIban,
+			counterpartyName: t.counterpartyName,
 			categoryId: t.categoryId,
 			amountMinor: t.amountMinor,
 			currency: t.currency,
@@ -108,11 +174,31 @@ async function fileBatch(userId: string, offline: boolean) {
 		.where(
 			and(
 				eq(t.userId, userId),
-				eq(t.categorySource, "manual"),
+				inArray(t.categorySource, ["manual", "rule", "recurring"]),
 				eq(t.status, "booked"),
 				isNull(t.transferGroupId),
 				ne(t.type, "transfer"),
-				inArray(t.merchantId, merchants),
+				or(
+					inArray(t.merchantId, merchants),
+					inArray(
+						t.counterpartyIban,
+						leased.flatMap((r) =>
+							r.counterpartyIban ? [r.counterpartyIban] : [],
+						),
+					),
+					inArray(
+						t.counterpartyName,
+						leased.flatMap((r) =>
+							r.counterpartyName && !genericCard(r.counterpartyName)
+								? [r.counterpartyName]
+								: [],
+						),
+					),
+					inArray(
+						t.description,
+						leased.map((r) => r.description),
+					),
+				),
 				inArray(
 					t.categoryId,
 					choices.map((c) => c.id),
@@ -123,6 +209,18 @@ async function fileBatch(userId: string, offline: boolean) {
 		.limit(4000);
 	const index = new Map(choices.map((c, i) => [c.id, i]));
 	const rows = leased.map((row) => {
+		const company = companyName(row);
+		const identity = genericCard(row.merchantName)
+			? company
+			: row.counterpartyIban || row.counterpartyName || row.merchantName;
+		const party =
+			identity && !genericCard(identity)
+				? createHmac("sha256", process.env.BETTER_AUTH_SECRET ?? userId)
+						.update("fortuna-party:" + userId + ":")
+						.update(identity.trim().toLowerCase())
+						.digest("hex")
+						.slice(0, 12)
+				: undefined;
 		const counts = new Map<
 			number,
 			{
@@ -134,9 +232,20 @@ async function fileBatch(userId: string, offline: boolean) {
 		>();
 		const purpose = normalizeDescription(row.description);
 		for (const p of prior) {
+			const sameCompany =
+				company &&
+				company.toLowerCase() ===
+					companyName({ ...p, merchantName: null })?.toLowerCase();
+			const sameParty =
+				!genericCard(row.merchantName) &&
+				((row.counterpartyIban &&
+					p.counterpartyIban === row.counterpartyIban) ||
+					(row.counterpartyName &&
+						!genericCard(row.counterpartyName) &&
+						p.counterpartyName === row.counterpartyName) ||
+					(row.merchantId && row.merchantId === p.merchantId));
 			if (
-				p.merchantId !== row.merchantId ||
-				p.bookingDate > row.bookingDate ||
+				!(sameCompany || sameParty) ||
 				Math.sign(p.amountMinor) !== Math.sign(row.amountMinor) ||
 				!p.categoryId
 			)
@@ -162,6 +271,8 @@ async function fileBatch(userId: string, offline: boolean) {
 		}
 		return {
 			...row,
+			party,
+			sector: hints.get(row.id) ?? publicSectors.get(companyName(row) ?? ""),
 			history: [...counts.values()]
 				.sort(
 					(a, b) =>
@@ -201,6 +312,38 @@ async function fileBatch(userId: string, offline: boolean) {
 				),
 			);
 		return { ids: done, more: false };
+	}
+	if (await bankSyncInProgress(userId)) return { ids: done, more: false };
+	const card = await db.query.accounts.findFirst({
+		where: (a, { and, eq }) =>
+			and(
+				eq(a.userId, userId),
+				eq(a.isActive, true),
+				eq(a.type, "credit_card"),
+			),
+		columns: { id: true },
+	});
+	const opposite = await db.execute<{ id: string }>(
+		sql`select a.id from transactions a where a.user_id=${userId} and a.id in (${sql.join(
+			leased.map((r) => sql`${r.id}`),
+			sql`,`,
+		)}) and exists(select 1 from transactions b where b.user_id=a.user_id and b.account_id<>a.account_id and b.currency=a.currency and b.amount_minor=-a.amount_minor and b.status='booked' and abs(b.booking_date-a.booking_date)<=3)`,
+	);
+	const possible = new Set(opposite.rows.map((r) => r.id));
+	for (const [i, row] of rows.entries()) {
+		const kind = evidenceType(row);
+		if (kind === "closure" || possible.has(row.id)) {
+			picks.delete(i);
+			reasons.set(i, "possible_transfer");
+		} else if (kind === "statement") {
+			if (!card && row.amountMinor < 0) {
+				picks.set(i, "Kreditkartenausgaben");
+				reasons.set(i, "card_expense");
+			} else {
+				picks.delete(i);
+				reasons.set(i, "card_review");
+			}
+		} else if (row.sector && picks.has(i)) reasons.set(i, "sector_filed");
 	}
 	const applied = await db.transaction(async (tx) => {
 		const result: string[] = [];
@@ -244,6 +387,7 @@ async function fileBatch(userId: string, offline: boolean) {
 						userId,
 						{ name: pick, kind },
 						tx,
+						"ai",
 					);
 					categoryId = category.id;
 					byName.set(key, categoryId);
@@ -252,7 +396,11 @@ async function fileBatch(userId: string, offline: boolean) {
 				if (versions.get(choice.id) !== choice.version) continue;
 				categoryId = choice.id;
 			}
-			const delay = [60, 1440][row.attempts];
+			const delay =
+				retry ||
+				["card_review", "possible_transfer"].includes(reasons.get(index) ?? "")
+					? undefined
+					: [60, 1440][row.attempts];
 			const updated = await tx
 				.update(t)
 				.set({

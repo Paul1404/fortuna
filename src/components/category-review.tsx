@@ -665,6 +665,12 @@ function MerchantCard({
 					tone={merchant.sumMinor > 0 ? "positive" : "default"}
 				/>
 			</div>
+			{single && first.question && first.description !== merchant.label ? (
+				<p className="text-xs text-text-secondary">{first.description}</p>
+			) : null}
+			{first.question ? (
+				<p className="text-sm text-text">{first.question}</p>
+			) : null}
 			{single && first.note ? (
 				<p className="break-words text-xs text-text-secondary">{first.note}</p>
 			) : null}

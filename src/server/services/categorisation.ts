@@ -8,6 +8,12 @@ import {
 	proposeCategories,
 	suggestionKey,
 } from "@/domain/categorisation";
+import {
+	companyName,
+	evidenceType,
+	filingQuestion,
+	genericCard,
+} from "@/domain/filing-evidence";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
 import { db } from "@/server/db";
 import {
@@ -47,6 +53,7 @@ export type ReviewRow = {
 	suggestion: (CategorySuggestion & { categoryName: string }) | null;
 	/** Why there is no proposal, when there is something honest to say. */
 	note: string | null;
+	question?: string;
 };
 
 export type CategoryReview = {
@@ -109,7 +116,15 @@ export async function categoryReview(
 					and(
 						eq(transactions.userId, userId),
 						isNotNull(transactions.categoryId),
-						sql`${transactions.categorySource} is distinct from 'ai'`,
+						inArray(transactions.categorySource, [
+							"manual",
+							"rule",
+							"recurring",
+							"auto",
+						]),
+						eq(transactions.status, "booked"),
+						isNull(transactions.transferGroupId),
+						sql`${transactions.type} <> 'transfer'`,
 					),
 				)
 				.orderBy(sql`${transactions.bookingDate} desc`, transactions.id)
@@ -141,14 +156,20 @@ export async function categoryReview(
 		.where(scope);
 
 	const categoryRows = await db
-		.select({ id: categories.id, name: categories.name })
+		.select({ id: categories.id, name: categories.name, kind: categories.kind })
 		.from(categories)
 		.where(eq(categories.userId, userId));
+	const kinds = new Map(categoryRows.map((c) => [c.id, c.kind]));
 	const categoryNames = new Map(categoryRows.map((row) => [row.id, row.name]));
 
 	const priorsByKey = new Map<string, CategorisedPrior[]>();
 	for (const row of priorRows) {
-		if (!row.categoryId) continue;
+		if (
+			!row.categoryId ||
+			genericCard(row.merchantName) ||
+			evidenceType(row) !== "ordinary"
+		)
+			continue;
 		const key = suggestionKey(
 			row.merchantName,
 			row.counterpartyName,
@@ -201,12 +222,29 @@ export async function categoryReview(
 		remaining: Math.max(0, count - pending.length),
 	};
 	for (const row of pending) {
-		const suggestion = byTransaction.get(row.id);
+		const proposal = byTransaction.get(row.id);
+		const kind = evidenceType(row);
+		const categoryKind = proposal && kinds.get(proposal.categoryId);
+		const suggestion =
+			(categoryKind &&
+				categoryKind !== "transfer" &&
+				categoryKind !== (row.amountMinor < 0 ? "expense" : "income")) ||
+			kind === "statement" ||
+			kind === "closure" ||
+			(kind === "card" && proposal?.source !== "rule")
+				? undefined
+				: proposal;
 		const entry: ReviewRow = {
 			id: row.id,
 			bookingDate: row.bookingDate,
 			description: row.description,
-			merchantName: row.merchantName,
+			merchantName:
+				kind === "card" ? (companyName(row) ?? null) : row.merchantName,
+			question: suggestion?.certain
+				? undefined
+				: row.aiReason === "possible_transfer" && kind !== "closure"
+					? "Gehört die Gegenbuchung auf dem anderen Konto zu einer eigenen Umbuchung?"
+					: filingQuestion(row),
 			counterpartyName: row.counterpartyName,
 			amountMinor: row.amountMinor,
 			currency: row.currency,
@@ -266,6 +304,8 @@ export async function applyCategoryReview(
 				.where(
 					and(
 						eq(transactions.id, pick.transactionId),
+						isNull(transactions.categoryId),
+						isNull(transactions.transferGroupId),
 						eq(transactions.userId, userId),
 					),
 				)

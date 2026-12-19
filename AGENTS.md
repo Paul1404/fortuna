@@ -157,7 +157,16 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   ordered by availability. The worker runs up to three batches per pass.
   Send bounded business context, booking date, signed minor units, currency,
   selected bank fields and same-merchant manual history counts by local index.
-  Never send raw history, account IDs, bank notes or references. Keep identifier
+  Never send raw history, account IDs, bank notes or references.
+  Generic card labels are not merchants. Match private parties locally and
+  send only a scoped pseudonym and bounded counts from manual, rule and
+  recurring decisions. Exclude AI categories from recurring detection.
+  Only validated legal names go to Wikidata. Accept one exact company and
+  an allowlisted industry. Never pass search results or tools to the model.
+  For a single private retry use server-only `retryWithEvidence(userId, entries)`
+  with up to 20 distinct IDs, current `xmin::text` as `version` and optional
+  verified `sector`. Do not reset the queue. Owner edits wake related rows
+  through migration 0067. AI-created categories must not wake the queue. Keep identifier
   labels word-bounded so TAN does not erase Tankstelle. Accept a unique
   direction-compatible index or a validated German newCategory. Check vendor
   names against the current row only. A supported broad category is enough.
@@ -168,8 +177,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   only the latest fixed outcome code. Transport failures and invalid envelopes
   retain the lease without consuming a review. Retry after one hour looking
   for patterns and after one day by industry. ai_reviewed ends the cycle. Changed booking
-  evidence resets it through the database trigger. Category creation or renaming
-  reopens exhausted rows of that direction. Keep pending and queued rows out
+  evidence resets it through the database trigger. Owner category creation or renaming
+  reopens waiting and exhausted rows of that direction. Keep pending and queued rows out
   of desk decisions and available in the full transaction review. Compare PostgreSQL
   row versions before writing. Chat takes priority through the Copilot lock.
   `desk.unfile` only clears untouched `auto` or `ai` categories. Undo and
