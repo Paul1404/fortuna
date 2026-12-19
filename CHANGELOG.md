@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.65.7 - 2026-12-19
+
+- Vorgemerkte Forderungen zeigen den Status der Bankbuchung. Erst ein erfasster Restbetrag von null kennzeichnet eine Forderung als beglichen. Die Bearbeitung der Stammdaten ändert den Zahlungsstand nicht mehr.
+
 ## 0.65.6 - 2026-10-25
 
 - Verwaiste Bibliotheken der entfernten Download- und Signierwerkzeuge entfallen ebenfalls. PDF-Verarbeitung und das Laden des Scalable-Clients werden im fertigen Abbild geprüft.

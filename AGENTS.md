@@ -815,7 +815,9 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   import or a manual status change confirms it at the actual booked date,
   capped at the final debit. Pending deletion marks its claim `cancelled`
   before the FK clears the source; it stays visible outside net worth.
-  Repayment history may be written only for confirmed claims.
+  Repayment history may be written only for confirmed claims. Metadata edits
+  must never set isActive or settledAt. Older inactive rows can still carry
+  a positive amount. Only a confirmed zero balance means settled.
 - Enable Banking CNCL and RJCT transactions are dropped at mapping; only BOOK
   is booked. A provider pending row is deleted only under
   `unreportedPendingIds` (`src/domain/pending.ts`), and the read reaches back

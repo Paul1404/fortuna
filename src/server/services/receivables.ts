@@ -1,6 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq } from "drizzle-orm";
+import * as v from "valibot";
 import { todayIso } from "@/domain/dates";
+import { ReceivableUpdate } from "@/lib/schemas";
 import { type DbOrTx, db } from "@/server/db";
 import {
 	type Receivable,
@@ -105,19 +107,9 @@ export async function createReceivable(
 
 export async function updateReceivable(
 	userId: string,
-	input: { id: string } & Partial<
-		Omit<
-			Receivable,
-			| "id"
-			| "userId"
-			| "createdAt"
-			| "updatedAt"
-			| "currentBalanceMinor"
-			| "balanceAsOf"
-		>
-	>,
+	input: v.InferOutput<typeof ReceivableUpdate>,
 ): Promise<Receivable> {
-	const { id, ...patch } = input;
+	const { id, ...patch } = v.parse(ReceivableUpdate, input);
 	const [row] = await db
 		.update(receivables)
 		.set(patch)

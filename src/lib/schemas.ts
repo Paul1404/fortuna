@@ -476,12 +476,10 @@ export const TransactionReceivableInput = v.object({
 	amountMinor: v.pipe(nonNegativeMinor, v.minValue(1)),
 	dueDate: optionalIsoDate,
 });
-export const ReceivableUpdate = v.object({
+export const ReceivableUpdate = v.strictObject({
 	id,
 	...v.partial(v.omit(ReceivableInput, ["currentBalanceMinor", "balanceDate"]))
 		.entries,
-	isActive: v.optional(v.boolean()),
-	settledAt: optionalIsoDate,
 });
 export const ReceivableBalanceInput = v.object({
 	receivableId: id,

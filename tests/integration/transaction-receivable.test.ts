@@ -10,6 +10,7 @@ import {
 	createReceivableFromTransaction,
 	getReceivable,
 	recordReceivableBalance,
+	updateReceivable,
 } from "@/server/services/receivables";
 import {
 	deleteTransaction,
@@ -175,6 +176,20 @@ it("keeps a pending claim out of net worth until the bank books it at the actual
 		amountMinor: 1000,
 	});
 	expect(claim.sourceStatus).toBe("pending");
+	const invalidEdit = {
+		id: claim.id,
+		isActive: false,
+		settledAt: "2026-10-10",
+	};
+	await expect(updateReceivable(userId, invalidEdit)).rejects.toThrow();
+	expect(
+		await updateReceivable(userId, { id: claim.id, notes: "Test" }),
+	).toMatchObject({
+		isActive: true,
+		settledAt: null,
+		currentBalanceMinor: 1000,
+		sourceStatus: "pending",
+	});
 	expect((await getReceivable(userId, claim.id)).balances).toHaveLength(0);
 	expect((await currentNetWorth(userId)).receivablesMinor).toBe(
 		before.receivablesMinor,

@@ -18,7 +18,11 @@ import { EmptyState } from "@/components/ui/empty";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { todayIso } from "@/domain/dates";
-import { repaidShare, splitSettled } from "@/domain/settlement";
+import {
+	receivableStatus,
+	repaidShare,
+	splitSettled,
+} from "@/domain/settlement";
 import { Money, useFormat } from "@/lib/format";
 import {
 	amount,
@@ -82,6 +86,9 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 	const { open, settled } = splitSettled(
 		rows.filter((row) => row.sourceStatus === "confirmed"),
 	);
+	const hasInactive = settled.some(
+		(row) => receivableStatus(row) === "inaktiv",
+	);
 	const expectedMonthly = open
 		.filter((row) => row.currency === settings.baseCurrency)
 		.reduce((sum, row) => sum + (row.monthlyPaymentMinor ?? 0), 0);
@@ -95,47 +102,48 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 		setSelected(row.id);
 		setActing(row.id);
 	};
-	const renderRow = (row: Row) => (
-		<SheetRow
-			key={row.id}
-			title={row.debtorName}
-			meta={[
-				row.sourceStatus === "pending"
-					? "vorgemerkt"
-					: row.sourceStatus === "cancelled"
-						? "Zahlung weggefallen"
-						: null,
-				row.name !== DEFAULT_NAME ? row.name : null,
-				row.dueDate ? `fällig ${f.date(row.dueDate, "short")}` : null,
-				!row.isActive && row.settledAt
-					? `beglichen ${f.date(row.settledAt, "short")}`
-					: null,
-			]
-				.filter(Boolean)
-				.join(" · ")}
-			amount={
-				<Money
-					amountMinor={row.currentBalanceMinor}
-					currency={row.currency}
-					tone={row.isActive ? "default" : "muted"}
-				/>
-			}
-			amountDetail={
-				row.isActive && row.balanceAsOf
-					? `Stand ${f.date(row.balanceAsOf, "short")}`
-					: undefined
-			}
-			progress={
-				row.isActive
-					? repaidShare(row.originalAmountMinor, row.currentBalanceMinor)
-					: null
-			}
-			selected={selected === row.id}
-			muted={!row.isActive}
-			onOpen={() => openRow(row)}
-			label={`${row.debtorName}, ${row.name}: ${f.money(row.currentBalanceMinor, row.currency)} ${row.isActive ? "offen" : "beglichen"}`}
-		/>
-	);
+	const renderRow = (row: Row) => {
+		const status = receivableStatus(row);
+		return (
+			<SheetRow
+				key={row.id}
+				title={row.debtorName}
+				meta={[
+					status === "offen" || status === "beglichen" ? null : status,
+					row.name !== DEFAULT_NAME ? row.name : null,
+					row.dueDate ? `fällig ${f.date(row.dueDate, "short")}` : null,
+					status === "beglichen" && row.settledAt
+						? `beglichen ${f.date(row.settledAt, "short")}`
+						: status === "beglichen"
+							? status
+							: null,
+				]
+					.filter(Boolean)
+					.join(" · ")}
+				amount={
+					<Money
+						amountMinor={row.currentBalanceMinor}
+						currency={row.currency}
+						tone={row.isActive ? "default" : "muted"}
+					/>
+				}
+				amountDetail={
+					status === "offen" && row.balanceAsOf
+						? `Stand ${f.date(row.balanceAsOf, "short")}`
+						: undefined
+				}
+				progress={
+					status === "offen"
+						? repaidShare(row.originalAmountMinor, row.currentBalanceMinor)
+						: null
+				}
+				selected={selected === row.id}
+				muted={!row.isActive}
+				onOpen={() => openRow(row)}
+				label={`${row.debtorName}, ${row.name}: ${f.money(row.currentBalanceMinor, row.currency)} ${status}`}
+			/>
+		);
+	};
 
 	return (
 		<div className="space-y-5">
@@ -181,7 +189,11 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 						<Card>
 							<EmptyState
 								title={
-									settled.length ? "Alles beglichen" : "Noch keine Forderungen"
+									hasInactive
+										? "Keine offenen Forderungen"
+										: settled.length
+											? "Alles beglichen"
+											: "Noch keine Forderungen"
 								}
 								description="Erfasse, wer dir Geld schuldet. Rückzahlungen landen mit Datum im Verlauf."
 								action={
@@ -208,7 +220,10 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 							<div>{list.map(renderRow)}</div>
 						</Card>
 					))}
-					<SettledGroup count={settled.length}>
+					<SettledGroup
+						label={hasInactive ? "Inaktive Forderungen" : undefined}
+						count={settled.length}
+					>
 						{settled.map(renderRow)}
 					</SettledGroup>
 				</div>
@@ -346,7 +361,8 @@ function ReceivableActions({
 			balanceAsOf={row.balanceAsOf}
 			originalMinor={row.originalAmountMinor}
 			copy={{
-				balanceLabel: "Offen",
+				balanceLabel:
+					row.sourceStatus === "confirmed" && row.isActive ? "Offen" : "Betrag",
 				afterLabel: "Danach offen",
 				payment: {
 					label: "Teilzahlung erhalten",
@@ -584,11 +600,6 @@ function ReceivableDialog({
 							update.mutate({
 								id: row.id,
 								...base,
-								isActive: form.get("isActive") === "on",
-								settledAt:
-									form.get("isActive") === "on"
-										? null
-										: (row.settledAt ?? todayIso()),
 							});
 						} else {
 							const balance = amount(form, "currentBalance");
@@ -710,17 +721,6 @@ function ReceivableDialog({
 							defaultValue={row?.dueDate ?? ""}
 						/>
 					</Field>
-					{row ? (
-						<label className="flex items-center gap-2 text-xs text-text-secondary sm:col-span-2">
-							<input
-								type="checkbox"
-								name="isActive"
-								defaultChecked={row.isActive}
-								className="accent-brand"
-							/>
-							Noch offen
-						</label>
-					) : null}
 					<Field label="Notizen" htmlFor="r-notes" className="sm:col-span-2">
 						<Textarea
 							id="r-notes"
