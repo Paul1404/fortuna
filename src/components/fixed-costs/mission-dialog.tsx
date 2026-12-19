@@ -1,10 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import {
+	AmountInput,
+	Input,
+	NativeSelect,
+	Textarea,
+} from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { todayIso } from "@/domain/dates";
 import { optimizationSavings } from "@/domain/optimization";
@@ -75,6 +80,9 @@ export function MissionDialog({
 }) {
 	const invalidate = useInvalidateAll();
 	const f = useFormat();
+	const [currency, setCurrency] = useState(
+		row?.currency ?? candidate?.currency ?? defaultCurrency,
+	);
 	const [current, setCurrent] = useState(
 		toAmountInput(row?.currentMonthlyMinor ?? candidate?.currentMonthlyMinor),
 	);
@@ -93,11 +101,17 @@ export function MissionDialog({
 	const [oneTime, setOneTime] = useState(
 		toAmountInput(row?.oneTimeCostMinor ?? 0),
 	);
-	const preview = optimizationSavings({
-		currentMonthlyMinor: parseAmountInput(current) ?? 0,
-		alternativeMonthlyMinor: parseAmountInput(alternative) ?? 0,
-		oneTimeCostMinor: parseAmountInput(oneTime) ?? 0,
-	});
+	const currentMonthlyMinor = parseAmountInput(current);
+	const alternativeMonthlyMinor = parseAmountInput(alternative);
+	const oneTimeCostMinor = oneTime.trim() ? parseAmountInput(oneTime) : 0;
+	const amounts =
+		currentMonthlyMinor === null ||
+		alternativeMonthlyMinor === null ||
+		oneTimeCostMinor === null
+			? null
+			: { currentMonthlyMinor, alternativeMonthlyMinor, oneTimeCostMinor };
+	const preview = amounts && optimizationSavings(amounts);
+
 	const done = async () => {
 		await invalidate();
 		toast.success(row ? "Sparmission gespeichert" : "Sparmission angelegt");
@@ -123,24 +137,22 @@ export function MissionDialog({
 	);
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent
-				title={row ? row.title : "Sparmission anlegen"}
-				description="Vergleiche die echten monatlichen Kosten. Die Vorschau reagiert sofort auf jede Eingabe."
-			>
+			<DialogContent title={row ? row.title : "Sparmission anlegen"}>
 				<form
+					id="mission-dialog-form"
 					onSubmit={(event) => {
 						event.preventDefault();
 						const form = new FormData(event.currentTarget);
+						if (!amounts)
+							return toast.error("Bitte geben Sie gültige Beträge ein.");
 						const payload = {
 							title: str(form, "title"),
 							category: str(
 								form,
 								"category",
 							) as (typeof OPTIMIZATION_CATEGORIES)[number],
-							currency: str(form, "currency"),
-							currentMonthlyMinor: parseAmountInput(current) ?? 0,
-							alternativeMonthlyMinor: parseAmountInput(alternative) ?? 0,
-							oneTimeCostMinor: parseAmountInput(oneTime) ?? 0,
+							currency,
+							...amounts,
 							status,
 							targetDate: optStr(form, "targetDate"),
 							completedAt:
@@ -165,7 +177,7 @@ export function MissionDialog({
 						if (row) update.mutate({ id: row.id, ...payload });
 						else create.mutate(payload);
 					}}
-					className="grid gap-3 sm:grid-cols-2"
+					className="grid grid-cols-1 gap-3 sm:grid-cols-2"
 				>
 					<Field label="Mission" htmlFor="o-title" className="sm:col-span-2">
 						<Input
@@ -193,9 +205,8 @@ export function MissionDialog({
 						<NativeSelect
 							id="o-currency"
 							name="currency"
-							defaultValue={
-								row?.currency ?? candidate?.currency ?? defaultCurrency
-							}
+							value={currency}
+							onChange={(event) => setCurrency(event.target.value)}
 						>
 							{CURRENCIES.map((currency) => (
 								<option key={currency}>{currency}</option>
@@ -203,32 +214,26 @@ export function MissionDialog({
 						</NativeSelect>
 					</Field>
 					<Field label="Heute pro Monat" htmlFor="o-current">
-						<Input
+						<AmountInput
 							id="o-current"
 							value={current}
 							onChange={(event) => setCurrent(event.target.value)}
-							inputMode="decimal"
-							className="amount"
 							required
 						/>
 					</Field>
 					<Field label="Alternative pro Monat" htmlFor="o-alternative">
-						<Input
+						<AmountInput
 							id="o-alternative"
 							value={alternative}
 							onChange={(event) => setAlternative(event.target.value)}
-							inputMode="decimal"
-							className="amount"
 							required
 						/>
 					</Field>
 					<Field label="Einmalige Wechselkosten" htmlFor="o-onetime">
-						<Input
+						<AmountInput
 							id="o-onetime"
 							value={oneTime}
 							onChange={(event) => setOneTime(event.target.value)}
-							inputMode="decimal"
-							className="amount"
 						/>
 					</Field>
 					<Field label="Status" htmlFor="o-status">
@@ -249,25 +254,40 @@ export function MissionDialog({
 							))}
 						</NativeSelect>
 					</Field>
-					<div className="surface sm:col-span-2 grid grid-cols-2 gap-3 p-3 sm:grid-cols-4">
-						{parseAmountInput(alternative) === null ? (
-							<p className="col-span-2 text-xs text-text-secondary sm:col-span-4">
-								Trag ein, was die Alternative monatlich kostet — dann rechnet
-								Fortuna hier aus, was der Wechsel bringt.
+					<div className="surface sm:col-span-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 p-3">
+						{!preview ? (
+							<p className="col-span-full text-xs text-text-secondary">
+								Geben Sie beide Monatsbeträge ein, um die Ersparnis zu sehen.
 							</p>
 						) : (
 							<>
-								<PreviewValue label="Monat" value={preview.monthlyMinor} />
-								<PreviewValue label="1 Jahr" value={preview.firstYearMinor} />
-								<PreviewValue label="3 Jahre" value={preview.threeYearsMinor} />
-								<PreviewValue label="5 Jahre" value={preview.fiveYearsMinor} />
+								<PreviewValue
+									currency={currency}
+									label="Monat"
+									value={preview.monthlyMinor}
+								/>
+								<PreviewValue
+									currency={currency}
+									label="1 Jahr"
+									value={preview.firstYearMinor}
+								/>
+								<PreviewValue
+									currency={currency}
+									label="3 Jahre"
+									value={preview.threeYearsMinor}
+								/>
+								<PreviewValue
+									currency={currency}
+									label="5 Jahre"
+									value={preview.fiveYearsMinor}
+								/>
 								{preview.paybackMonths !== null && preview.paybackMonths > 0 ? (
-									<p className="col-span-2 text-xs text-text-secondary sm:col-span-4">
+									<p className="col-span-full text-xs text-text-secondary">
 										Wechselkosten nach {f.number(preview.paybackMonths, 1)}{" "}
-										Monaten wieder drin.
+										Monaten ausgeglichen.
 									</p>
 								) : null}
-								<p className="col-span-2 text-xs text-text-muted sm:col-span-4">
+								<p className="col-span-full text-xs text-text-muted">
 									Angenommen, Preise und Nutzung bleiben unverändert.
 								</p>
 							</>
@@ -287,7 +307,7 @@ export function MissionDialog({
 							))}
 						</NativeSelect>
 					</Field>
-					<Field label="Alternative" htmlFor="o-replacement-account">
+					<Field label="Neues Konto" htmlFor="o-replacement-account">
 						<NativeSelect
 							id="o-replacement-account"
 							name="replacementAccountId"
@@ -305,7 +325,7 @@ export function MissionDialog({
 						label="Alter Vertrag"
 						htmlFor="o-contract"
 						className="sm:col-span-2"
-						hint="Ist er verknüpft, beginnt die Ersparnis am Tag nach seinem Ende — nicht schon am Tag der Kündigung."
+						hint="Die Ersparnis beginnt am Tag nach Vertragsende."
 					>
 						<NativeSelect
 							id="o-contract"
@@ -318,7 +338,7 @@ export function MissionDialog({
 								<option key={contract.id} value={contract.id}>
 									{contract.name}
 									{contract.costsUntil
-										? ` — läuft bis ${contract.costsUntil}`
+										? `, läuft bis ${f.date(contract.costsUntil)}`
 										: ""}
 								</option>
 							))}
@@ -332,14 +352,18 @@ export function MissionDialog({
 							defaultValue={row?.targetDate ?? ""}
 						/>
 					</Field>
-					<Field label="Umgesetzt am" htmlFor="o-completed">
-						<Input
-							id="o-completed"
-							name="completedAt"
-							type="date"
-							defaultValue={row?.completedAt ?? (completing ? todayIso() : "")}
-						/>
-					</Field>
+					{status === "completed" ? (
+						<Field label="Umgesetzt am" htmlFor="o-completed">
+							<Input
+								id="o-completed"
+								name="completedAt"
+								type="date"
+								defaultValue={
+									row?.completedAt ?? (completing ? todayIso() : "")
+								}
+							/>
+						</Field>
+					) : null}
 					{status === "completed" && !contractId ? (
 						<Field
 							label="Alte Kosten fallen weg ab"
@@ -364,46 +388,58 @@ export function MissionDialog({
 							defaultValue={row?.notes ?? ""}
 						/>
 					</Field>
-					<div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-						{row ? (
-							<Button
-								type="button"
-								variant="destructive"
-								size="sm"
-								onClick={() => {
-									if (confirm("Diese Sparmission löschen?"))
-										remove.mutate({ id: row.id });
-								}}
-							>
-								Löschen
-							</Button>
-						) : (
-							<span />
-						)}
-						<div className="flex gap-2">
-							<Button type="button" variant="ghost" onClick={onClose}>
-								Abbrechen
-							</Button>
-							<Button
-								type="submit"
-								disabled={create.isPending || update.isPending}
-							>
-								<Sparkles /> Speichern
-							</Button>
-						</div>
-					</div>
+					{row ? (
+						<Button
+							type="button"
+							variant="destructive"
+							className="justify-self-start sm:col-span-2"
+							size="sm"
+							onClick={() => {
+								if (confirm("Diese Sparmission löschen?"))
+									remove.mutate({ id: row.id });
+							}}
+						>
+							Löschen
+						</Button>
+					) : null}
 				</form>
+				<DialogFooter>
+					<Button type="button" variant="ghost" onClick={onClose}>
+						Abbrechen
+					</Button>
+					<Button
+						type="submit"
+						form="mission-dialog-form"
+						disabled={create.isPending || update.isPending}
+					>
+						Speichern
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);
 }
 
-function PreviewValue({ label, value }: { label: string; value: number }) {
+function PreviewValue({
+	label,
+	value,
+	currency,
+}: {
+	currency: string;
+	label: string;
+	value: number;
+}) {
 	return (
 		<div>
 			<p className="label-caps">{label}</p>
-			<p className="mt-1">
-				<Money amountMinor={value} tone="auto" signed weight="medium" />
+			<p className="mt-1 text-sm">
+				<Money
+					currency={currency}
+					amountMinor={value}
+					tone="auto"
+					signed
+					weight="medium"
+				/>
 			</p>
 		</div>
 	);

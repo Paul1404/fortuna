@@ -173,6 +173,32 @@ async function main() {
 		await checkPhoneLayout(page, route, failures);
 		await page.setViewportSize({ width: 320, height: 740 });
 		await checkPhoneLayout(page, `${target} @320`, failures);
+		if (target === "/copilot") {
+			const more = page.getByRole("button", { name: "Mehr", exact: true });
+			await more.click();
+			await page.getByRole("button", { name: "Menü anpassen" }).click();
+			await page.keyboard.press("Escape");
+			await page.getByRole("dialog").waitFor({ state: "hidden" });
+			await page.locator("#phone-menu").waitFor();
+			await page.keyboard.press("Escape");
+			await more.waitFor();
+			if (!(await more.evaluate((button) => document.activeElement === button)))
+				failures.push("Phone menu did not return keyboard focus");
+		}
+		if (target === "/cashflow") {
+			// A touch tooltip persists after the finger leaves the chart.
+			const chart = page.getByRole("img", {
+				name: "Monatliche Einnahmen und Ausgaben",
+			});
+			await chart
+				.locator("g")
+				.last()
+				.dispatchEvent("pointerdown", { pointerType: "touch" });
+			await page.getByLabel("Zeitraum", { exact: true }).selectOption("3");
+			await page.locator("main tbody tr").nth(3).waitFor({ state: "detached" });
+			await chart.waitFor();
+			await checkPhoneLayout(page, "Zahlungsfluss 3 Monate @320", failures);
+		}
 		if (target === "/transactions") {
 			await page.getByRole("button", { name: /^Filter(,|$)/ }).click();
 			await page.locator("#tx-to").waitFor();

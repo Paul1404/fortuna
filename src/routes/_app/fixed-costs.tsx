@@ -221,7 +221,6 @@ function FixedCostsPage() {
 		<div className="space-y-5">
 			<PageHeader
 				title="Fixkosten"
-				subtitle="Was regelmäßig abgeht: Zahlung, Vertrag und Sparmission als ein Posten"
 				actions={
 					<>
 						<Button
@@ -244,21 +243,21 @@ function FixedCostsPage() {
 					</>
 				}
 			/>
-			<StatRow className="xl:grid-cols-4">
+			<StatRow className="grid-cols-2 md:grid-cols-4 xl:grid-cols-4 max-[430px]:[&>*:nth-child(odd)]:border-r max-[430px]:[&>*:nth-child(odd)]:border-border max-sm:[&>*]:px-3 max-sm:[&>*]:py-3">
 				<StatTile
 					label="Im Monat"
-					value={<Money amountMinor={monthly} className="text-[22px]" />}
+					value={<Money amountMinor={monthly} />}
 					detail={
 						<span className="text-text-muted">
 							{counted.length} Posten
-							{uncounted > 0 ? ` · ${uncounted} ohne Monatswert` : ""}
-							{viaPayroll > 0 ? ` · ${viaPayroll} über Gehalt` : ""}
+							{uncounted > 0 ? `, ${uncounted} ohne Monatswert` : ""}
+							{viaPayroll > 0 ? `, ${viaPayroll} über Gehalt` : ""}
 						</span>
 					}
 				/>
 				<StatTile
 					label="Davon Abos"
-					value={<Money amountMinor={subscriptions} className="text-[22px]" />}
+					value={<Money amountMinor={subscriptions} />}
 					detail={
 						<span className="text-text-muted">
 							{f.money(subscriptions * 12)} im Jahr
@@ -269,14 +268,12 @@ function FixedCostsPage() {
 					label="Noch nicht erkannt"
 					value={String(overdue)}
 					detail={
-						<span className="text-text-muted">
-							erwartet, ohne passende Buchung
-						</span>
+						<span className="text-text-muted">ohne passende Buchung</span>
 					}
 				/>
 				<StatTile
 					label="Bereits gespart"
-					value={<Money amountMinor={realized} className="text-[22px]" />}
+					value={<Money amountMinor={realized} />}
 					detail={
 						<span className="text-text-muted">
 							{savingMonthly > 0
@@ -289,10 +286,7 @@ function FixedCostsPage() {
 
 			{deadlines.length ? (
 				<Card>
-					<CardHeader
-						title="Kündigungsfristen"
-						subtitle="Wer hier zu spät ist, zahlt eine weitere Laufzeit."
-					/>
+					<CardHeader title="Kündigungsfristen" />
 					<CardBody className="space-y-2">
 						{deadlines.map((row) => {
 							const deadline = row.noticeDeadline;
@@ -312,8 +306,8 @@ function FixedCostsPage() {
 								>
 									<strong>{row.name}</strong>{" "}
 									{missed
-										? `— Frist am ${f.date(deadline.date)} verstrichen, der Vertrag verlängert sich zum ${f.date(deadline.renewsOn)}.`
-										: `— noch ${deadline.daysLeft} ${deadline.daysLeft === 1 ? "Tag" : "Tage"} Zeit zu kündigen (bis ${f.date(deadline.date)}), sonst läuft er ab ${f.date(deadline.renewsOn)} weiter.`}
+										? `(Frist am ${f.date(deadline.date)} verstrichen). Verlängerung am ${f.date(deadline.renewsOn)}.`
+										: `bis ${f.date(deadline.date)} kündigen. Verlängerung am ${f.date(deadline.renewsOn)}.`}
 								</p>
 							);
 						})}
@@ -322,14 +316,11 @@ function FixedCostsPage() {
 			) : null}
 
 			<Card>
-				<CardHeader
-					title="Laufende Fixkosten"
-					subtitle="Zum Öffnen eine Zeile anklicken. Die Erkennung überschreibt weder Namen noch Kategorie oder Abo-Markierung."
-				/>
+				<CardHeader title="Laufende Fixkosten" />
 				{running.length === 0 ? (
 					<EmptyState
-						title="Noch nichts erfasst"
-						description="Importieren Sie mindestens drei Monate an Buchungen und starten Sie die Erkennung, oder legen Sie eine Zahlung oder einen Vertrag an."
+						title="Keine laufenden Fixkosten"
+						description="Legen Sie eine Zahlung oder einen Vertrag an. Die Erkennung sucht in Ihren Buchungen nach regelmäßigen Zahlungen."
 						action={
 							<Button onClick={() => detect.mutate(undefined)}>
 								Erkennung starten
@@ -343,10 +334,7 @@ function FixedCostsPage() {
 
 			{inflows.length ? (
 				<Card>
-					<CardHeader
-						title="Regelmäßige Einnahmen"
-						subtitle="Gehalt, Erstattungen und andere wiederkehrende Eingänge"
-					/>
+					<CardHeader title="Regelmäßige Einnahmen" />
 					<ItemTable items={inflows} onOpen={openItem} onEdit={setEdit} />
 				</Card>
 			) : null}
@@ -370,7 +358,7 @@ function FixedCostsPage() {
 				>
 					Sparidee ohne Zahlung anlegen
 				</button>
-				<span aria-hidden>·</span>
+
 				<a
 					href="/api/export/optimizations"
 					download
@@ -447,8 +435,12 @@ function ItemTable({
 				<TableRow>
 					<TableHead>Posten</TableHead>
 					<TableHead className="hidden md:table-cell">Turnus</TableHead>
-					<TableHead className="hidden sm:table-cell">Nächste</TableHead>
-					<TableHead className="text-right">Im Monat</TableHead>
+					<TableHead className="hidden whitespace-nowrap sm:table-cell">
+						Fällig am
+					</TableHead>
+					<TableHead className="whitespace-nowrap text-right max-sm:pl-1">
+						Im Monat
+					</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody>
@@ -462,9 +454,9 @@ function ItemTable({
 							className={cn("cursor-pointer", !item.active && "opacity-60")}
 							onActivate={() => onOpen(item.key)}
 						>
-							<TableCell className="min-w-[14rem] max-sm:[&>span]:text-left">
-								<span className="break-words text-text">{item.name}</span>
-								<span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+							<TableCell className="wrap-anywhere sm:min-w-[14rem] max-sm:pr-1">
+								<span className="wrap-anywhere text-text">{item.name}</span>
+								<span className="inline-flex max-w-full flex-wrap gap-1 align-middle empty:hidden sm:ml-2 max-sm:mt-1 max-sm:flex max-sm:[&>span]:whitespace-normal">
 									{payment?.isSubscription ? (
 										<Badge variant="brand">Abo</Badge>
 									) : null}
@@ -477,8 +469,8 @@ function ItemTable({
 								</span>
 								<ItemSubline item={item} />
 								{payment?.nextExpected && item.active ? (
-									<span className="mt-0.5 block text-[11px] text-text-muted sm:hidden">
-										nächste {f.date(payment.nextExpected, "short")}
+									<span className="mt-0.5 block text-xs text-text-muted sm:hidden">
+										Fällig am {f.date(payment.nextExpected, "short")}
 									</span>
 								) : null}
 								{item.divergence ? (
@@ -509,12 +501,12 @@ function ItemTable({
 							<TableCell className="hidden text-text-secondary md:table-cell">
 								{frequency ? (FREQUENCY_LABELS[frequency] ?? "—") : "—"}
 							</TableCell>
-							<TableCell className="hidden font-mono text-xs sm:table-cell">
+							<TableCell className="hidden whitespace-nowrap tabular-nums text-xs sm:table-cell">
 								{payment?.nextExpected && item.active
 									? f.date(payment.nextExpected, "short")
 									: "—"}
 							</TableCell>
-							<TableCell className="text-right">
+							<TableCell className="text-right max-sm:pl-1">
 								{item.monthlyMinor === null ? (
 									<span className="text-text-muted">—</span>
 								) : (
@@ -553,8 +545,8 @@ function ItemSubline({ item }: { item: Item }) {
 		!item.recurring && !item.contract ? "Sparidee ohne Zahlung" : null,
 	].filter(Boolean);
 	return parts.length ? (
-		<span className="mt-0.5 block break-words text-[11px] text-text-muted">
-			{parts.join(" · ")}
+		<span className="mt-0.5 block wrap-anywhere text-xs text-text-muted">
+			{parts.join(", ")}
 		</span>
 	) : null;
 }
@@ -627,7 +619,7 @@ function missionStatus(
 				variant: "warning",
 				sentence: `Wechselkosten: noch ${f.money(progress.outstandingCostMinor, mission.currency)} offen${
 					progress.paybackOn
-						? `, ab ${f.date(progress.paybackOn)} ist es echtes Plus`
+						? `, ab ${f.date(progress.paybackOn)} übersteigt die Ersparnis die Wechselkosten`
 						: ""
 				}.`,
 			};
@@ -678,7 +670,7 @@ function RowAction({
 				onClick();
 			}}
 			onKeyDown={(event) => event.stopPropagation()}
-			className="inline-flex min-h-9 items-center gap-1 rounded-control border border-brand/40 bg-surface px-2.5 text-xs font-medium text-brand hover:border-brand hover:bg-brand-subtle disabled:opacity-60 sm:min-h-7"
+			className="inline-flex min-h-9 items-center gap-1 rounded-control border border-brand/40 bg-surface px-2.5 text-xs font-medium text-brand hover:border-brand hover:bg-brand-subtle disabled:opacity-60 pointer-coarse:min-h-11 pointer-fine:min-h-7"
 		>
 			{children}
 		</button>
@@ -810,133 +802,139 @@ function ItemDialog({
 						contract ? CONTRACT_CATEGORY_LABELS[contract.category] : null,
 					]
 						.filter(Boolean)
-						.join(" · ") || undefined
+						.join(", ") || undefined
 				}
-				className="max-w-2xl"
+				className="max-w-2xl wrap-anywhere"
 			>
-				<section className="space-y-2">
-					<h3 className="label-caps">Zahlung</h3>
-					{payment ? (
-						<>
-							<dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-								<Fact label="Betrag">
-									<Money
-										amountMinor={payment.expectedAmountMinor}
-										currency={payment.currency}
-										tone={
-											payment.direction === "inflow" ? "positive" : "default"
-										}
-									/>
-								</Fact>
-								<Fact label="Turnus">
-									{FREQUENCY_LABELS[payment.frequency] ?? "—"}
-								</Fact>
-								<Fact label="Nächste">
-									{payment.nextExpected ? f.date(payment.nextExpected) : "—"}
-								</Fact>
-								<Fact label="Buchungen">
-									<Link
-										to="/transactions"
-										search={{ recurringPaymentId: payment.id }}
-										className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
-									>
-										{payment.occurrenceCount}×
-									</Link>
-								</Fact>
-							</dl>
-							<p className="text-xs text-text-muted">
-								{[payment.accountName, payment.categoryName]
-									.filter(Boolean)
-									.join(" · ") || "Kein Konto und keine Kategorie"}
-								{payment.detectedAutomatically ? " · automatisch erkannt" : ""}
-								{!payment.isActive ? " · inaktiv" : ""}
+				{payment || contract ? (
+					<section className="space-y-2">
+						<h3 className="label-caps">Zahlung</h3>
+						{payment ? (
+							<>
+								<dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 text-sm">
+									<Fact label="Betrag">
+										<Money
+											amountMinor={payment.expectedAmountMinor}
+											currency={payment.currency}
+											tone={
+												payment.direction === "inflow" ? "positive" : "default"
+											}
+										/>
+									</Fact>
+									<Fact label="Turnus">
+										{FREQUENCY_LABELS[payment.frequency] ?? "—"}
+									</Fact>
+									<Fact label="Fällig am">
+										{payment.nextExpected ? f.date(payment.nextExpected) : "—"}
+									</Fact>
+									<Fact label="Buchungen">
+										<Link
+											to="/transactions"
+											search={{ recurringPaymentId: payment.id }}
+											className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+										>
+											{payment.occurrenceCount}×
+										</Link>
+									</Fact>
+								</dl>
+								<p className="text-xs text-text-muted">
+									{[payment.accountName, payment.categoryName]
+										.filter(Boolean)
+										.join(", ") || "Kein Konto und keine Kategorie"}
+									{payment.detectedAutomatically ? ", automatisch erkannt" : ""}
+									{!payment.isActive ? ", inaktiv" : ""}
+								</p>
+								{item.viaPayroll ? null : <UnlinkedHint payment={payment} />}
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => onEdit({ kind: "recurring", row: payment })}
+								>
+									Zahlung bearbeiten
+								</Button>
+							</>
+						) : item.viaPayroll ? (
+							<p className="text-sm text-text-secondary">
+								Der Arbeitgeber zahlt über das Gehalt. Dieser Vertrag zählt
+								deshalb nicht zu den monatlichen Fixkosten.
 							</p>
-							{item.viaPayroll ? null : <UnlinkedHint payment={payment} />}
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => onEdit({ kind: "recurring", row: payment })}
-							>
-								Zahlung bearbeiten
-							</Button>
-						</>
-					) : item.viaPayroll ? (
-						<p className="text-sm text-text-secondary">
-							Wird über das Gehalt bezahlt (Entgeltumwandlung). Vom Konto geht
-							dafür nichts ab, deshalb zählt er nicht zu den monatlichen
-							Fixkosten.
-						</p>
-					) : (
-						<p className="text-sm text-text-secondary">
-							Keine wiederkehrende Zahlung verknüpft.
-							{contract ? " Im Vertrag lässt sie sich verknüpfen." : ""}
-						</p>
-					)}
-				</section>
+						) : (
+							<p className="text-sm text-text-secondary">
+								Keine wiederkehrende Zahlung verknüpft.
+								{contract ? " Im Vertrag lässt sie sich verknüpfen." : ""}
+							</p>
+						)}
+					</section>
+				) : null}
 
 				{item.divergence ? (
 					<p className="rounded-md border border-warning/30 bg-warning-bg px-3 py-2 text-xs text-warning">
 						Abgebucht werden{" "}
 						{f.money(item.divergence.bookedMinor, item.currency)} im Monat, laut
-						Vertrag {f.money(item.divergence.agreedMinor, item.currency)}. Meist
-						ist das eine Preiserhöhung.
+						Vertrag {f.money(item.divergence.agreedMinor, item.currency)}.
 					</p>
 				) : null}
 
-				<section className="space-y-2 border-t border-border pt-4">
-					<h3 className="label-caps">Vertrag</h3>
-					{contract ? (
-						<ContractFacts
-							contract={contract}
-							onEdit={() => onEdit({ kind: "contract", value: contract })}
-							onApply={() =>
-								contract.proposal &&
-								applyProposal.mutate({ id: contract.id, ...contract.proposal })
-							}
-							applying={applyProposal.isPending}
-							onRemove={() => {
-								if (
-									confirm(
-										contract.documents.length
-											? `„${contract.name}" endgültig löschen? ${contract.documents.length} hinterlegte ${contract.documents.length === 1 ? "Datei wird" : "Dateien werden"} dabei mitgelöscht.`
-											: `„${contract.name}" endgültig löschen?`,
+				{contract || (payment && item.direction === "outflow") ? (
+					<section className="space-y-2 border-t border-border pt-4">
+						<h3 className="label-caps">Vertrag</h3>
+						{contract ? (
+							<ContractFacts
+								contract={contract}
+								onEdit={() => onEdit({ kind: "contract", value: contract })}
+								onApply={() =>
+									contract.proposal &&
+									applyProposal.mutate({
+										id: contract.id,
+										...contract.proposal,
+									})
+								}
+								applying={applyProposal.isPending}
+								onRemove={() => {
+									if (
+										confirm(
+											contract.documents.length
+												? `„${contract.name}" endgültig löschen? ${contract.documents.length} hinterlegte ${contract.documents.length === 1 ? "Datei wird" : "Dateien werden"} dabei mitgelöscht.`
+												: `„${contract.name}" endgültig löschen?`,
+										)
 									)
-								)
-									removeContract.mutate({ id: contract.id });
-							}}
-							removing={removeContract.isPending}
-						/>
-					) : (
-						<div className="flex flex-wrap items-center gap-3">
-							<p className="text-sm text-text-secondary">
-								Kein Vertrag hinterlegt.
-							</p>
-							{item.direction === "outflow" ? (
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() =>
-										onEdit({
-											kind: "contract",
-											value: null,
-											preset: {
-												name: item.name,
-												costMinor: payment
-													? Math.abs(payment.expectedAmountMinor)
-													: null,
-												frequency: payment?.frequency ?? "monthly",
-												accountId: payment?.accountId ?? null,
-												recurringPaymentId: payment?.id ?? null,
-											},
-										})
-									}
-								>
-									<Plus /> Vertrag anlegen
-								</Button>
-							) : null}
-						</div>
-					)}
-				</section>
+										removeContract.mutate({ id: contract.id });
+								}}
+								removing={removeContract.isPending}
+							/>
+						) : (
+							<div className="flex flex-wrap items-center gap-3">
+								<p className="text-sm text-text-secondary">
+									Kein Vertrag hinterlegt.
+								</p>
+								{item.direction === "outflow" ? (
+									<Button
+										size="sm"
+										variant="outline"
+										onClick={() =>
+											onEdit({
+												kind: "contract",
+												value: null,
+												preset: {
+													name: item.name,
+													currency: item.currency,
+													costMinor: payment
+														? Math.abs(payment.expectedAmountMinor)
+														: null,
+													frequency: payment?.frequency ?? "monthly",
+													accountId: payment?.accountId ?? null,
+													recurringPaymentId: payment?.id ?? null,
+												},
+											})
+										}
+									>
+										<Plus /> Vertrag anlegen
+									</Button>
+								) : null}
+							</div>
+						)}
+					</section>
+				) : null}
 
 				{mission || offerMission || item.missions.length ? (
 					<section className="space-y-2 border-t border-border pt-4">
@@ -944,10 +942,14 @@ function ItemDialog({
 						{mission && status ? (
 							<div className="space-y-2">
 								<p className="flex flex-wrap items-center gap-2 text-sm">
-									<span className="break-words text-text">{mission.title}</span>
+									{mission.title !== item.name ? (
+										<span className="wrap-anywhere text-text">
+											{mission.title}
+										</span>
+									) : null}
 									<Badge variant={status.variant}>{status.label}</Badge>
 								</p>
-								<dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+								<dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 text-sm">
 									<Fact label="Heute">
 										{f.money(mission.currentMonthlyMinor, mission.currency)}
 									</Fact>
@@ -1030,9 +1032,6 @@ function ItemDialog({
 							</div>
 						) : offerMission ? (
 							<div className="flex flex-wrap items-center gap-3">
-								<p className="text-sm text-text-secondary">
-									Gibt es das günstiger?
-								</p>
 								<Button
 									size="sm"
 									variant="outline"
@@ -1052,7 +1051,7 @@ function ItemDialog({
 							.filter((other) => other.id !== mission?.id)
 							.map((other) => (
 								<p key={other.id} className="text-xs text-text-muted">
-									{other.title} · {missionStatus(other, f).label}{" "}
+									{other.title}, {missionStatus(other, f).label}{" "}
 									<button
 										type="button"
 										className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
@@ -1089,13 +1088,13 @@ function ContractFacts({
 	const f = useFormat();
 	return (
 		<div className="space-y-3">
-			<dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+			<dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3 text-sm">
 				<Fact label="Kosten laut Vertrag">
 					{contract.costMinor !== null
 						? f.money(contract.costMinor, contract.currency)
 						: "—"}
 					{contract.frequency
-						? ` · ${CONTRACT_FREQUENCY_LABELS[contract.frequency] ?? "—"}`
+						? `, ${CONTRACT_FREQUENCY_LABELS[contract.frequency] ?? "—"}`
 						: ""}
 				</Fact>
 				<Fact label="Laufzeit">{contractPhaseText(contract, f)}</Fact>
@@ -1117,7 +1116,7 @@ function ContractFacts({
 								: null,
 						]
 							.filter(Boolean)
-							.join(" · ")}
+							.join(", ")}
 						.
 					</p>
 					<Button
@@ -1140,7 +1139,7 @@ function ContractFacts({
 						>
 							<FileText className="size-3.5 shrink-0" />
 							<span className="min-w-0 break-words">
-								{DOCUMENT_LABELS[document.type] ?? "—"} · {document.fileName}
+								{DOCUMENT_LABELS[document.type] ?? "—"}, {document.fileName}
 							</span>
 						</a>
 					))}

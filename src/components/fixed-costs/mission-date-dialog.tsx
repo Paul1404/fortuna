@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { ContractRow } from "@/components/fixed-costs/contract-dialog";
 import type { MissionRow } from "@/components/fixed-costs/mission-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { suggestedSavingDate } from "@/domain/optimization";
@@ -72,7 +72,8 @@ export function MissionDateDialog({
 				className="max-w-sm"
 			>
 				<form
-					className="grid gap-4"
+					id="mission-date-dialog-form"
+					className="grid grid-cols-1 gap-4"
 					onSubmit={(event) => {
 						event.preventDefault();
 						if (!date) return;
@@ -93,24 +94,19 @@ export function MissionDateDialog({
 							onChange={(event) => setDate(event.target.value)}
 						/>
 					</Field>
-					<div className="flex justify-end gap-2">
-						<Button
-							type="button"
-							variant="ghost"
-							className="max-sm:h-11"
-							onClick={onClose}
-						>
-							Abbrechen
-						</Button>
-						<Button
-							type="submit"
-							disabled={pending || !date}
-							className="max-sm:h-11 max-sm:flex-1"
-						>
-							Speichern
-						</Button>
-					</div>
 				</form>
+				<DialogFooter>
+					<Button type="button" variant="ghost" onClick={onClose}>
+						Abbrechen
+					</Button>
+					<Button
+						type="submit"
+						form="mission-date-dialog-form"
+						disabled={pending || !date}
+					>
+						Speichern
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

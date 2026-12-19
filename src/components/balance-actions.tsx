@@ -10,7 +10,7 @@ import { useState } from "react";
 import { LineChart } from "@/components/charts/line-chart";
 import { ActionItem, AmountInput } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { todayIso } from "@/domain/dates";
@@ -140,7 +140,7 @@ export function BalanceActionsDialog({
 				type="button"
 				variant="ghost"
 				size="sm"
-				className="-ml-2 self-start"
+				className="-ml-2 h-auto max-w-full self-start py-2 text-left whitespace-normal wrap-anywhere"
 				onClick={() => setStep("menu")}
 			>
 				<ArrowLeft /> {title}
@@ -224,11 +224,11 @@ export function BalanceActionsDialog({
 								onClick={() => setStep("history")}
 							/>
 						</div>
-						<div className="flex justify-end">
+						<DialogFooter>
 							<Button type="button" variant="ghost" onClick={onEdit}>
 								Alle Angaben bearbeiten
 							</Button>
-						</div>
+						</DialogFooter>
 					</div>
 				) : null}
 
@@ -278,20 +278,22 @@ export function BalanceActionsDialog({
 							max={today}
 							error={dateProblem}
 						/>
-						<Button
-							type="submit"
-							size="lg"
-							className="w-full"
-							disabled={
-								pending ||
-								parsed === null ||
-								parsed < 0 ||
-								(step === "payment" && parsed === 0) ||
-								Boolean(dateProblem)
-							}
-						>
-							Speichern
-						</Button>
+						<DialogFooter>
+							<Button
+								type="submit"
+								size="lg"
+								className="w-full"
+								disabled={
+									pending ||
+									parsed === null ||
+									parsed < 0 ||
+									(step === "payment" && parsed === 0) ||
+									Boolean(dateProblem)
+								}
+							>
+								Speichern
+							</Button>
+						</DialogFooter>
 					</form>
 				) : null}
 
@@ -316,14 +318,16 @@ export function BalanceActionsDialog({
 							max={today}
 							error={dateProblem}
 						/>
-						<Button
-							type="submit"
-							size="lg"
-							className="w-full"
-							disabled={pending || Boolean(dateProblem)}
-						>
-							<Check /> {copy.settle.submit}
-						</Button>
+						<DialogFooter>
+							<Button
+								type="submit"
+								size="lg"
+								className="w-full"
+								disabled={pending || Boolean(dateProblem)}
+							>
+								<Check /> {copy.settle.submit}
+							</Button>
+						</DialogFooter>
 					</form>
 				) : null}
 

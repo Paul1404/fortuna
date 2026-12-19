@@ -17,9 +17,8 @@ export const SELL_REASON_MAX = 500;
 
 /** Examples for the empty field only; never stored, never prefilled. */
 export const INVESTMENT_RULES_PLACEHOLDER = [
-	"Ich verkaufe nur, wenn ich das Geld in den nächsten zwei Jahren brauche oder meine Aufteilung um mehr als fünf Prozentpunkte vom Ziel abweicht.",
-	"Im Crash tue ich nichts außer weiter zu sparen.",
-	"Ich verkaufe nie wegen einer Nachricht oder eines schlechten Tages.",
+	"Ich verkaufe nur, wenn ich das Geld brauche.",
+	"Bei Kursverlusten spare ich weiter.",
 ].join("\n");
 
 /**

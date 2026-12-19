@@ -78,14 +78,7 @@ function InvestmentRulesForm({ stored }: { stored: string | null }) {
 	);
 	return (
 		<Card>
-			<CardHeader
-				title="Meine Anlageregeln"
-				subtitle={
-					stored
-						? undefined
-						: "Schreiben Sie in einem ruhigen Moment auf, wann Sie verkaufen und was Sie im Crash tun."
-				}
-			/>
+			<CardHeader title="Meine Anlageregeln" />
 			<CardBody>
 				<form
 					className="space-y-3"
@@ -98,7 +91,7 @@ function InvestmentRulesForm({ stored }: { stored: string | null }) {
 				>
 					<InvestmentRulesField
 						id="invest-rules"
-						label="Wann verkaufe ich, was tue ich im Crash?"
+						label="Unter welchen Bedingungen verkaufe ich?"
 						value={text}
 						onChange={setText}
 					/>

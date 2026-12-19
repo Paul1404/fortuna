@@ -5,8 +5,7 @@ import { addMonths } from "./dates";
  *
  * Every figure is computed from the cashflow report and the net-worth
  * history; the sentences are written from those figures by rule, never by a
- * model, so the same month always reads the same. The voice is his — dry,
- * sparing, a little Franconian — because the desk is his screen.
+ * model, so the same month always reads the same.
  */
 
 export type RecapMonthFigures = {
@@ -175,8 +174,8 @@ export function composeMonthlyRecap(input: RecapInput): MonthlyRecap {
 			enoughData: false,
 			sentences: [
 				`Für ${monthName} liegen zu wenige Buchungen vor.`,
-				"Eine Bilanz daraus wäre geraten, und geraten wird hier nicht.",
-				"Im nächsten Monat folgt der nächste Rückblick.",
+				`Der Rückblick erfordert mindestens ${RECAP_MIN_BOOKINGS} Buchungen im Monat.`,
+				`Die Daten müssen spätestens am ${1 + RECAP_MAX_LATE_START_DAYS}. des Monats beginnen.`,
 			],
 			numbers,
 		};
@@ -184,8 +183,8 @@ export function composeMonthlyRecap(input: RecapInput): MonthlyRecap {
 	// 1. What came in, what went out, what stayed.
 	const first =
 		current.netMinor >= 0
-			? `Im ${monthName} kamen ${amount(current.incomeMinor, currency)} herein und ${amount(current.expenseMinor, currency)} gingen hinaus, übrig blieben ${amount(current.netMinor, currency)}${savingsRateBps !== null && savingsRateBps > 0 ? ` – ${percent(savingsRateBps)} vom Einkommen` : ""}.`
-			: `Im ${monthName} gingen ${amount(current.expenseMinor, currency)} hinaus, herein kamen nur ${amount(current.incomeMinor, currency)}: ${amount(current.netMinor, currency)} mehr ausgegeben als eingenommen.`;
+			? `Im ${monthName} kamen ${amount(current.incomeMinor, currency)} herein und ${amount(current.expenseMinor, currency)} gingen hinaus, übrig blieben ${amount(current.netMinor, currency)}${savingsRateBps !== null && savingsRateBps > 0 ? ` (${percent(savingsRateBps)} vom Einkommen)` : ""}.`
+			: `Im ${monthName} lagen die Ausgaben (${amount(current.expenseMinor, currency)}) um ${amount(current.netMinor, currency)} über den Einnahmen (${amount(current.incomeMinor, currency)}).`;
 
 	// 2. Where most of it went, and against the month before.
 	const top = input.topCategory;
@@ -217,14 +216,13 @@ export function composeMonthlyRecap(input: RecapInput): MonthlyRecap {
 							? `wuchs um ${amount(netWorthChangeMinor, currency)}`
 							: `sank um ${amount(netWorthChangeMinor, currency)}`
 				}`;
-	const noticed = notable
-		? `aufgefallen ist: ${notable}`
-		: current.netMinor >= 0
-			? "sonst ist nichts aufgefallen, alles in Ordnung"
-			: "sonst ist nichts aufgefallen";
-	const third = worth
-		? `${worth}; ${noticed}.`
-		: `${noticed.charAt(0).toUpperCase()}${noticed.slice(1)}.`;
+	const third = notable
+		? worth
+			? `${worth} (Hinweis „${notable}“).`
+			: `Hinweis „${notable}“.`
+		: worth
+			? `${worth}.`
+			: "Für die Vermögensentwicklung fehlt der Vergleichswert.";
 
 	return {
 		...base,

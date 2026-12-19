@@ -311,11 +311,11 @@ export function reservePotState(pot: ReservePot): string {
 	return pot.full ? "voll" : `${pot.percent}\u00a0%`;
 }
 
-/** "Reserve: 3.200,00 € von 4.917,00 € — 65 %"; the pot as one line. */
+/** "Reserve: 3.200,00 € von 4.917,00 € (65 %)"; the pot as one line. */
 export function reservePotText(pot: ReservePot, currency: string): string {
 	const money = (minor: number) => formatMoney(minor, currency);
 	// A full pot shows the reserve twice rather than the surplus: what lies
 	// above it is "Anlegen"'s business, not the pot's.
 	const filled = Math.min(pot.bankCashMinor, pot.reserveMinor);
-	return `Reserve: ${money(filled)} von ${money(pot.reserveMinor)} — ${reservePotState(pot)}`;
+	return `Reserve: ${money(filled)} von ${money(pot.reserveMinor)} (${reservePotState(pot)})`;
 }

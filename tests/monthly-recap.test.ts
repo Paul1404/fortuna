@@ -34,9 +34,9 @@ describe("month recap", () => {
 		expect(recap.title).toBe("Ihr August in drei Sätzen");
 		expect(recap.enoughData).toBe(true);
 		expect(recap.sentences.map(plain)).toEqual([
-			"Im August kamen 4.210 € herein und 3.150 € gingen hinaus, übrig blieben 1.060 € – 25 % vom Einkommen.",
+			"Im August kamen 4.210 € herein und 3.150 € gingen hinaus, übrig blieben 1.060 € (25 % vom Einkommen).",
 			"Am meisten ging für Wohnen weg (1.200 €), insgesamt 230 € mehr als im Juli.",
-			"Das Vermögen wuchs um 1.500 €; sonst ist nichts aufgefallen, alles in Ordnung.",
+			"Das Vermögen wuchs um 1.500 €.",
 		]);
 		expect(recap.numbers).toMatchObject({
 			incomeMinor: 421_000,
@@ -79,9 +79,9 @@ describe("month recap", () => {
 			],
 		});
 		expect(recap.sentences.map(plain)).toEqual([
-			"Im August gingen 3.900 € hinaus, herein kamen nur 3.500 €: 400 € mehr ausgegeben als eingenommen.",
+			"Im August lagen die Ausgaben (3.900 €) um 400 € über den Einnahmen (3.500 €).",
 			"Am meisten ging für Wohnen weg (1.200 €), insgesamt ungefähr so viel wie im Juli.",
-			"Das Vermögen ohne Depot sank um 400 €; aufgefallen ist: Liquiditätsreserve unterschritten.",
+			"Das Vermögen ohne Depot sank um 400 € (Hinweis „Liquiditätsreserve unterschritten“).",
 		]);
 		expect(recap.numbers.savingsRateBps).toBe(-1_143);
 		expect(recap.numbers.observationCount).toBe(2);
@@ -95,9 +95,9 @@ describe("month recap", () => {
 			topCategory: { name: "Nicht kategorisiert", amountMinor: 80_000 },
 		});
 		expect(recap.sentences.map(plain)).toEqual([
-			"Im August kamen 4.210 € herein und 3.150 € gingen hinaus, übrig blieben 1.060 € – 25 % vom Einkommen.",
+			"Im August kamen 4.210 € herein und 3.150 € gingen hinaus, übrig blieben 1.060 € (25 % vom Einkommen).",
 			"Der größte Posten ist noch nicht zugeordnet (800 €), einen Vergleich mit Juli gibt es noch nicht.",
-			"Sonst ist nichts aufgefallen, alles in Ordnung.",
+			"Für die Vermögensentwicklung fehlt der Vergleichswert.",
 		]);
 		expect(recap.numbers.expenseChangeMinor).toBeNull();
 		expect(recap.numbers.netWorthChangeMinor).toBeNull();

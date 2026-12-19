@@ -54,7 +54,7 @@ function LoginPage() {
 		<HeroPanel className="min-h-dvh rounded-none border-0">
 			<main
 				id="main-content"
-				className="flex min-h-dvh flex-col items-center justify-center px-4 py-12"
+				className="flex min-h-dvh flex-col items-center justify-center px-4 py-4 sm:py-12"
 			>
 				<div className="w-full max-w-[360px]">
 					<div className="flex flex-col items-center text-center">
@@ -71,7 +71,7 @@ function LoginPage() {
 					</div>
 					<form
 						onSubmit={submit}
-						className="mt-8 space-y-4 rounded-lg border border-hero-border bg-nav-raised/70 p-6 shadow-[0_24px_60px_-28px_rgba(4,9,31,0.9)] backdrop-blur-xl"
+						className="mt-5 space-y-4 rounded-md sm:mt-8 border border-hero-border bg-nav-raised/70 p-4 sm:p-6 shadow-[0_24px_60px_-28px_rgba(4,9,31,0.9)] backdrop-blur-xl"
 					>
 						<Field label="E-Mail-Adresse" htmlFor="email">
 							<Input
@@ -81,7 +81,7 @@ function LoginPage() {
 								required
 								value={email}
 								onChange={(e) => setEmail(e.target.value)}
-								className="h-9"
+								className="sm:pointer-fine:h-9"
 							/>
 						</Field>
 						<Field label="Passwort" htmlFor="password" error={error}>
@@ -93,7 +93,7 @@ function LoginPage() {
 									required
 									value={password}
 									onChange={(e) => setPassword(e.target.value)}
-									className="h-9 pr-9"
+									className="pr-12 sm:pointer-fine:h-9"
 									aria-invalid={error ? true : undefined}
 								/>
 								<button
@@ -103,7 +103,7 @@ function LoginPage() {
 										show ? "Passwort ausblenden" : "Passwort anzeigen"
 									}
 									aria-pressed={show}
-									className="absolute inset-y-0 right-0 flex items-center px-2.5 text-text-muted hover:text-text"
+									className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:outline-focus text-text-muted hover:text-text"
 								>
 									{show ? (
 										<EyeOff className="size-4" />
@@ -123,18 +123,21 @@ function LoginPage() {
 							Anmelden
 						</Button>
 					</form>
-					<div className="mt-6 flex items-center justify-center gap-3">
+					<div className="mt-4 flex flex-wrap items-center justify-center gap-3 sm:mt-6">
 						<VersionChip />
 						<ThemeToggle />
 					</div>
-					<div className="mt-4 flex justify-center gap-4 text-[11px] text-hero-muted">
+					<div className="mt-1 flex flex-wrap justify-center gap-x-4 text-xs sm:mt-4 text-hero-muted">
 						<Link
 							to="/privacy"
-							className="hover:text-hero-text hover:underline"
+							className="inline-flex items-center hover:text-hero-text hover:underline pointer-coarse:min-h-11"
 						>
 							Datenschutz
 						</Link>
-						<Link to="/terms" className="hover:text-hero-text hover:underline">
+						<Link
+							to="/terms"
+							className="inline-flex items-center hover:text-hero-text hover:underline pointer-coarse:min-h-11"
+						>
 							Nutzungsbedingungen
 						</Link>
 					</div>

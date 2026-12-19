@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +76,7 @@ export function ImportsPanel() {
 	const [file, setFile] = useState<{ name: string; content: string } | null>(
 		null,
 	);
+	const fileInput = useRef<HTMLInputElement>(null);
 	const [preview, setPreview] = useState<Preview | null>(null);
 	const [mapping, setMapping] = useState<Partial<Mapping>>({});
 	const previewMut = useMutation(
@@ -96,19 +97,24 @@ export function ImportsPanel() {
 				);
 				setPreview(null);
 				setFile(null);
+				if (fileInput.current) fileInput.current.value = "";
 			},
 			onError: reportError,
 		}),
 	);
 
 	async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-		const chosen = e.target.files?.[0];
-		if (!chosen) return;
-		if (chosen.size > 5_000_000)
-			return toast.error("Die Datei ist größer als 5 MB");
-		const content = await chosen.text();
-		setFile({ name: chosen.name, content });
+		const input = e.currentTarget;
+		const chosen = input.files?.[0];
+		setFile(null);
 		setPreview(null);
+		if (!chosen) return;
+		if (chosen.size > 5_000_000) {
+			input.value = "";
+			return toast.error("Die Datei ist größer als 5 MB");
+		}
+		const content = await chosen.text();
+		if (input.files?.[0] === chosen) setFile({ name: chosen.name, content });
 	}
 	const ready =
 		mapping.bookingDate !== undefined &&
@@ -121,13 +127,13 @@ export function ImportsPanel() {
 			<PageHeader
 				level={2}
 				title="Import & Export"
-				subtitle="CSV-Importe sind wiederholbar: Bereits vorhandene Zeilen werden beim erneuten Import übersprungen"
+				subtitle="Bereits importierte Buchungen werden übersprungen."
 			/>
 			<div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 				<Card>
 					<CardHeader
-						title="Transaktionen aus CSV importieren"
-						subtitle="Funktioniert mit Exporten der meisten Banken, getrennt durch Semikolon oder Komma und mit deutschen oder englischen Zahlenformaten."
+						title="Buchungen importieren"
+						subtitle="CSV mit Komma oder Semikolon und deutschen oder englischen Zahlenformaten."
 					/>
 					<CardBody className="space-y-4">
 						<div className="grid gap-3 sm:grid-cols-2">
@@ -147,6 +153,8 @@ export function ImportsPanel() {
 							<Field label="CSV-Datei" htmlFor="imp-file">
 								<Input
 									id="imp-file"
+									ref={fileInput}
+									disabled={previewMut.isPending || commit.isPending}
 									type="file"
 									accept=".csv,text/csv,text/plain"
 									onChange={onFile}
@@ -155,8 +163,11 @@ export function ImportsPanel() {
 							</Field>
 						</div>
 						{accounts.length === 0 ? (
-							<p className="text-xs text-warning">Lege zuerst ein Konto an.</p>
+							<p className="text-xs text-warning">
+								Für den Import ist ein Konto erforderlich.
+							</p>
 						) : null}
+						{file ? <p className="text-sm wrap-anywhere">{file.name}</p> : null}
 						{file && !preview ? (
 							<Button
 								onClick={() =>
@@ -168,7 +179,7 @@ export function ImportsPanel() {
 								}
 								disabled={!accountId || previewMut.isPending}
 							>
-								{file.name} analysieren
+								Datei analysieren
 							</Button>
 						) : null}
 						{preview && file ? (
@@ -258,7 +269,7 @@ export function ImportsPanel() {
 										</tbody>
 									</table>
 								</div>
-								<div className="flex gap-2">
+								<div className="flex flex-wrap gap-2">
 									<Button
 										onClick={() =>
 											commit.mutate({
@@ -271,13 +282,15 @@ export function ImportsPanel() {
 										}
 										disabled={!ready || commit.isPending}
 									>
-										{preview.totalRows} Zeilen importieren
+										{preview.totalRows}{" "}
+										{preview.totalRows === 1 ? "Zeile" : "Zeilen"} importieren
 									</Button>
 									<Button
 										variant="ghost"
 										onClick={() => {
 											setPreview(null);
 											setFile(null);
+											if (fileInput.current) fileInput.current.value = "";
 										}}
 									>
 										Abbrechen
@@ -288,10 +301,7 @@ export function ImportsPanel() {
 					</CardBody>
 				</Card>
 				<Card>
-					<CardHeader
-						title="Export"
-						subtitle="Vollständige CSV-Exporte deiner Daten."
-					/>
+					<CardHeader title="CSV herunterladen" />
 					<CardBody className="grid gap-2">
 						{[
 							["transactions", "Transaktionen"],
@@ -318,7 +328,7 @@ export function ImportsPanel() {
 				{jobs.length === 0 ? (
 					<EmptyState title="Noch keine Importe" />
 				) : (
-					<Table>
+					<Table stacked>
 						<TableHeader>
 							<TableRow>
 								<TableHead>Zeitpunkt</TableHead>
@@ -334,24 +344,37 @@ export function ImportsPanel() {
 						<TableBody>
 							{jobs.map((j) => (
 								<TableRow key={j.id}>
-									<TableCell className="font-mono text-xs text-text-muted">
+									<TableCell
+										label="Zeitpunkt"
+										className="font-mono text-xs text-text-muted"
+									>
 										{f.dateTime(j.createdAt)}
 									</TableCell>
-									<TableCell>
+									<TableCell label="Quelle">
 										{j.kind === "csv" ? j.fileName : "Anbieterabgleich"}
 									</TableCell>
-									<TableCell className="text-text-secondary">
+									<TableCell label="Konto" className="text-text-secondary">
 										{accounts.find((a) => a.id === j.accountId)?.name ?? "—"}
 									</TableCell>
-									<TableCell className="text-right">{j.totalRows}</TableCell>
-									<TableCell className="text-right">{j.importedRows}</TableCell>
-									<TableCell className="text-right text-text-secondary">
+									<TableCell label="Zeilen" className="text-right">
+										{j.totalRows}
+									</TableCell>
+									<TableCell label="Importiert" className="text-right">
+										{j.importedRows}
+									</TableCell>
+									<TableCell
+										label="Duplikate"
+										className="text-right text-text-secondary"
+									>
 										{j.duplicateRows}
 									</TableCell>
-									<TableCell className="text-right text-text-secondary">
+									<TableCell
+										label="Fehler"
+										className="text-right text-text-secondary"
+									>
 										{j.errorRows}
 									</TableCell>
-									<TableCell>
+									<TableCell label="Status">
 										<Badge
 											variant={
 												j.status === "completed"
@@ -366,7 +389,7 @@ export function ImportsPanel() {
 												completed: "Abgeschlossen",
 												partial: "Teilweise",
 												failed: "Fehlgeschlagen",
-											}[j.status] ?? j.status}
+											}[j.status] ?? "—"}
 										</Badge>
 									</TableCell>
 								</TableRow>

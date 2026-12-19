@@ -305,10 +305,7 @@ function WealthPage() {
 
 			{nw.providerBreakdown.length > 0 ? (
 				<Card>
-					<CardHeader
-						title="Depot im Nettovermögen"
-						subtitle="Depot und Guthaben zählen mit; Herkunft und Alter der Bewertung bleiben sichtbar"
-					/>
+					<CardHeader title="Depot im Nettovermögen" />
 					<CardBody className="space-y-3">
 						{nw.providerBreakdown.map((source) => (
 							<div
@@ -414,24 +411,18 @@ function HistoryCard({
 		recap.providerHistoryGap && view.metric !== "liabilities";
 	const covered =
 		recap.coveredFrom && recap.coveredMonths > 0
-			? `seit ${f.date(recap.coveredFrom, "month")}`
+			? `Seit ${f.date(recap.coveredFrom, "month")}`
 			: null;
 
 	return (
 		<Card>
 			<CardHeader
 				title="Verlauf"
-				subtitle={
-					recap.maturity.chartReady
-						? `${label} · ${view.mode === "totals" ? "Gesamtwerte" : "Veränderung je Zeitraum"}${covered ? ` · ${covered}` : ""}`
-						: "Noch nicht genug Historie für einen belastbaren Verlauf"
-				}
+				subtitle={recap.maturity.chartReady ? covered : null}
 				action={
-					<div className="text-right">
-						<p className="label-caps">Veränderung</p>
-						{deltaUnknown ? (
-							<span className="text-sm text-text-muted">—</span>
-						) : (
+					!deltaUnknown && recap.maturity.chartReady ? (
+						<div className="text-right">
+							<p className="label-caps">Veränderung</p>
 							<Money
 								amountMinor={delta}
 								signed
@@ -444,8 +435,8 @@ function HistoryCard({
 								}
 								className="text-sm"
 							/>
-						)}
-					</div>
+						</div>
+					) : null
 				}
 			/>
 			<CardBody className="space-y-4">
@@ -520,8 +511,8 @@ function HistoryCard({
 				)}
 				{deltaUnknown ? (
 					<p className="text-xs text-text-muted">
-						Das Depot zählt erst ab seinem ersten Abgleich; bis dahin gibt es
-						dafür keinen Vergleichswert.
+						Vor dem ersten Depotabgleich fehlen die Depotwerte im Verlauf.
+						Deshalb ist kein Vergleich möglich.
 					</p>
 				) : null}
 				<div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -580,6 +571,8 @@ function HistoryCard({
 
 function PeriodChanges({ dashboard }: { dashboard: Dashboard }) {
 	const f = useFormat();
+	if (dashboard.deltas.every((period) => period.netWorthMinor === null))
+		return null;
 	const cell = (value: number | null, weight?: "medium") =>
 		value === null ? (
 			<span className="text-text-muted">—</span>
@@ -651,12 +644,6 @@ function PeriodChanges({ dashboard }: { dashboard: Dashboard }) {
 					</tbody>
 				</table>
 			</div>
-			{dashboard.providerHistoryGap ? (
-				<p className="border-t border-border px-4 py-3 text-[13px] text-text-muted">
-					Für das Depot gibt es Vergleichswerte erst ab dem ersten Abgleich; bis
-					dahin bleiben die Zeiträume leer.
-				</p>
-			) : null}
 		</Card>
 	);
 }

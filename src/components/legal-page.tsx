@@ -18,11 +18,11 @@ export function LegalPage({
 			id="main-content"
 			className="mx-auto min-h-dvh w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12"
 		>
-			<header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
+			<header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4 sm:pb-6">
 				<Link
 					to="/login"
 					aria-label="Zur Anmeldung"
-					className="rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-focus"
+					className="inline-flex items-center pointer-coarse:min-h-11 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-focus"
 				>
 					<FortunaLockup />
 				</Link>
@@ -32,9 +32,8 @@ export function LegalPage({
 				</div>
 			</header>
 
-			<article className="py-8">
-				<p className="label-caps">Rechtliche Informationen</p>
-				<h1 className="mt-3 font-display text-3xl font-normal text-text sm:text-4xl">
+			<article className="py-6 sm:py-8 wrap-anywhere">
+				<h1 className="font-display text-2xl font-normal text-text sm:text-4xl">
 					{title}
 				</h1>
 				<p className="mt-2 text-xs text-text-muted">Stand: {updated}</p>
@@ -43,7 +42,7 @@ export function LegalPage({
 				</div>
 			</article>
 
-			<footer className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-5 text-xs text-text-muted">
+			<footer className="flex flex-wrap gap-x-5 gap-y-2 border-t [&_a]:inline-flex [&_a]:items-center pointer-coarse:[&_a]:min-h-11 border-border pt-5 text-xs text-text-muted">
 				<Link to="/login" className="hover:text-text hover:underline">
 					Zur Anmeldung
 				</Link>

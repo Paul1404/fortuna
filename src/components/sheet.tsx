@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Input } from "@/components/ui/input";
+import { Input, NativeSelect } from "@/components/ui/input";
 import { Money, useFormat } from "@/lib/format";
 import { parseAmountInput, toAmountInput } from "@/lib/forms";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,61 @@ import { cn } from "@/lib/utils";
 // action sheet, the actions in it, a large amount input and a folded group
 // for what is settled. Every value change still ends in a dated history row
 // written by the caller.
+
+export function SheetFilter({
+	sheets,
+	current,
+	onChange,
+}: {
+	sheets: { key: string; label: string; totalMinor: number }[];
+	current: string;
+	onChange: (key: string) => void;
+}) {
+	const f = useFormat();
+	const selected = sheets.find((s) => s.key === current);
+	return (
+		<>
+			<div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 md:hidden">
+				<NativeSelect
+					className="w-56 grow"
+					aria-label="Kategorie filtern"
+					value={current}
+					onChange={(event) => onChange(event.currentTarget.value)}
+				>
+					{sheets.map((s) => (
+						<option key={s.key} value={s.key}>
+							{s.label}
+						</option>
+					))}
+				</NativeSelect>
+				{selected ? (
+					<Money amountMinor={selected.totalMinor} className="text-sm" />
+				) : null}
+			</div>
+			<div className="hidden flex-wrap gap-x-1 border-b border-border md:flex">
+				{sheets.map((s) => (
+					<button
+						type="button"
+						key={s.key}
+						aria-pressed={current === s.key}
+						onClick={() => onChange(s.key)}
+						className={cn(
+							"-mb-px min-h-11 border-b-2 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-focus",
+							current === s.key
+								? "border-brand text-text"
+								: "border-transparent text-text-secondary hover:text-text",
+						)}
+					>
+						<span className="block text-[13px] font-medium">{s.label}</span>
+						<span className="amount block text-[11px] text-text-muted">
+							{f.money(s.totalMinor, undefined, { compact: true })}
+						</span>
+					</button>
+				))}
+			</div>
+		</>
+	);
+}
 
 export function SectionHeader({
 	title,
@@ -55,10 +110,11 @@ export function SectionHeader({
 					<button
 						type="button"
 						className={cn(
-							"min-h-11 break-words text-left text-xs font-semibold uppercase tracking-[0.08em] text-text sm:min-h-0",
+							"min-w-0 min-h-11 wrap-anywhere text-left text-xs font-semibold uppercase tracking-[0.08em] text-text sm:min-h-0 pointer-coarse:min-h-11",
 							onRename &&
 								"underline decoration-transparent decoration-dotted underline-offset-4 hover:decoration-border-strong",
 						)}
+						disabled={!onRename}
 						onClick={() => onRename && setEditing(true)}
 						title={onRename ? "Bereich umbenennen" : undefined}
 					>
@@ -246,14 +302,14 @@ export function SheetRow({
 			<span className="min-w-0 flex-1">
 				<span
 					className={cn(
-						"block break-words text-sm font-medium",
+						"block wrap-anywhere text-sm font-medium",
 						muted ? "text-text-secondary" : "text-text",
 					)}
 				>
 					{title}
 				</span>
 				{meta ? (
-					<span className="mt-0.5 block break-words text-xs text-text-muted">
+					<span className="mt-0.5 block wrap-anywhere text-xs text-text-muted">
 						{meta}
 					</span>
 				) : null}
@@ -361,7 +417,7 @@ export function ActionItem({
 			<span className="min-w-0 flex-1">
 				<span className="block text-sm font-medium text-text">{label}</span>
 				{detail ? (
-					<span className="block break-words text-xs text-text-muted">
+					<span className="block wrap-anywhere text-xs text-text-muted">
 						{detail}
 					</span>
 				) : null}

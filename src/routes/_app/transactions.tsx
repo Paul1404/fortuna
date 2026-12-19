@@ -20,7 +20,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import {
+	AmountInput,
+	Input,
+	NativeSelect,
+	Textarea,
+} from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import {
 	Table,
@@ -127,7 +132,7 @@ export const Route = createFileRoute("/_app/transactions")({
 			),
 		]);
 	},
-	head: () => ({ meta: [{ title: "Transaktionen · Fortuna" }] }),
+	head: () => ({ meta: [{ title: "Umsätze | Fortuna" }] }),
 	component: TransactionsPage,
 });
 
@@ -266,8 +271,7 @@ function TransactionsPage() {
 	return (
 		<div className="space-y-4">
 			<PageHeader
-				title="Transaktionen"
-				subtitle={`${data.total.toLocaleString(f.locale)} Bankbuchungen${showBrokerActivity && sourceAccounts.length ? ` · ${brokerActivity.total.toLocaleString(f.locale)} Depotbuchungen` : ""} · vollständige Historie, ${PAGE} je Seite`}
+				title="Umsätze"
 				actions={
 					<>
 						<Button
@@ -278,7 +282,10 @@ function TransactionsPage() {
 							Umbuchungen erkennen
 						</Button>
 						<Button variant="outline" onClick={() => setReviewing(true)}>
-							<Sparkles /> Zuordnen lassen
+							<Sparkles /> Zuordnen
+							{uncategorisedCount > 0
+								? ` (${uncategorisedCount.toLocaleString(f.locale)})`
+								: ""}
 						</Button>
 						<Button onClick={() => setAdding(true)}>
 							<Plus /> Hinzufügen
@@ -286,23 +293,9 @@ function TransactionsPage() {
 					</>
 				}
 			/>
-			{uncategorisedCount > 0 ? (
-				<Card className="flex flex-wrap items-center justify-between gap-3 p-3">
-					<p className="text-sm text-text-secondary">
-						<strong className="text-text">
-							{uncategorisedCount.toLocaleString(f.locale)}
-						</strong>{" "}
-						{uncategorisedCount === 1 ? "Buchung hat" : "Buchungen haben"} noch
-						keine Kategorie.
-					</p>
-					<Button size="sm" onClick={() => setReviewing(true)}>
-						<Sparkles /> Zuordnen lassen
-					</Button>
-				</Card>
-			) : null}
 			{/* Search stays in reach while scrolling a long list: under the
 			    phone header on a phone, at the top of the window on a desk. */}
-			<div className="sticky top-[var(--phone-header-height,65px)] z-30 -mx-3 space-y-2 border-b border-border bg-bg/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8">
+			<div className="sticky top-[var(--phone-header-height,65px)] z-30 -mx-3 border-b border-border bg-bg px-3 py-2 sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8">
 				<form
 					className="flex items-center gap-2"
 					onSubmit={(e) => {
@@ -323,14 +316,14 @@ function TransactionsPage() {
 							enterKeyHint="search"
 							value={q}
 							onChange={(e) => setQ(e.target.value)}
-							placeholder="Händler, Beschreibung, Notiz …"
-							className="pr-9 pl-8 [&::-webkit-search-cancel-button]:hidden"
+							placeholder="Suchen …"
+							className="pr-11 pl-8 [&::-webkit-search-cancel-button]:hidden"
 						/>
 						{q ? (
 							<button
 								type="button"
 								aria-label="Suche leeren"
-								className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded-control text-text-muted hover:text-text sm:size-7"
+								className="absolute top-1/2 right-0 grid size-9 pointer-coarse:size-11 -translate-y-1/2 place-items-center rounded-control text-text-muted hover:text-text sm:size-7"
 								onClick={() => {
 									setQ("");
 									if (search.q) set({ q: undefined });
@@ -358,37 +351,37 @@ function TransactionsPage() {
 						) : null}
 					</Button>
 				</form>
-				{chips.length ? (
-					<ul className="flex flex-wrap gap-1.5" aria-label="Aktive Filter">
-						{chips.map((chip) => (
-							<li key={chip.key} className="max-w-full">
-								<button
-									type="button"
-									onClick={() => set(chip.clear)}
-									aria-label={`Filter „${chip.label}" entfernen`}
-									className="inline-flex min-h-9 max-w-full items-center gap-1 rounded-full border border-brand/30 bg-brand-subtle px-3 text-left text-xs text-brand hover:border-brand sm:min-h-7"
-								>
-									<span className="min-w-0 break-words">{chip.label}</span>
-									<X className="size-3.5 shrink-0" />
-								</button>
-							</li>
-						))}
-						{chips.length > 1 ? (
-							<li>
-								<button
-									type="button"
-									onClick={() =>
-										navigate({ search: search.q ? { q: search.q } : {} })
-									}
-									className="inline-flex min-h-9 items-center px-2 text-xs text-text-secondary underline-offset-2 hover:underline sm:min-h-7"
-								>
-									Alle entfernen
-								</button>
-							</li>
-						) : null}
-					</ul>
-				) : null}
 			</div>
+			{chips.length ? (
+				<ul className="flex flex-wrap gap-1.5" aria-label="Aktive Filter">
+					{chips.map((chip) => (
+						<li key={chip.key} className="max-w-full">
+							<button
+								type="button"
+								onClick={() => set(chip.clear)}
+								aria-label={`Filter „${chip.label}“ entfernen`}
+								className="inline-flex pointer-coarse:min-h-11 min-h-9 max-w-full items-center gap-1 rounded-full border border-brand/30 bg-brand-subtle px-3 text-left text-xs text-brand hover:border-brand sm:min-h-7"
+							>
+								<span className="min-w-0 wrap-anywhere">{chip.label}</span>
+								<X className="size-3.5 shrink-0" />
+							</button>
+						</li>
+					))}
+					{chips.length > 1 ? (
+						<li>
+							<button
+								type="button"
+								onClick={() =>
+									navigate({ search: search.q ? { q: search.q } : {} })
+								}
+								className="inline-flex pointer-coarse:min-h-11 min-h-9 items-center px-2 text-xs text-text-secondary underline-offset-2 hover:underline sm:min-h-7"
+							>
+								Alle entfernen
+							</button>
+						</li>
+					) : null}
+				</ul>
+			) : null}
 			{!showBrokerActivity && sourceAccounts.length > 0 ? (
 				<p className="text-xs text-text-muted">
 					Konto-, Kategorie- und Textfilter betreffen nur Bankbuchungen. Die
@@ -398,18 +391,17 @@ function TransactionsPage() {
 			<Card>
 				<div ref={listTop} className="scroll-mt-32 lg:scroll-mt-24">
 					<CardHeader
-						title={`Bankkonten (${data.total.toLocaleString(f.locale)})`}
-						subtitle={
-							search.accountId
-								? `Nur ${accounts.find((account) => account.id === search.accountId)?.name ?? "dieses Konto"}`
-								: "Alle Bank- und Bargeldkonten, ohne Datumsgrenze"
-						}
+						title={`Bankbuchungen (${data.total.toLocaleString(f.locale)})`}
 					/>
 				</div>
 				{data.rows.length === 0 ? (
 					<EmptyState
-						title="Keine passenden Transaktionen"
-						description="Passe die Filter an, importiere eine CSV-Datei oder füge eine Transaktion manuell hinzu."
+						title="Keine passenden Buchungen"
+						description={
+							search.q || chips.length
+								? "Ändern Sie die Suche oder die Filter."
+								: "Importieren Sie eine CSV-Datei oder fügen Sie eine Buchung hinzu."
+						}
 					/>
 				) : (
 					<>
@@ -432,11 +424,11 @@ function TransactionsPage() {
 											</span>
 											<span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-text-muted">
 												<span>{f.date(t.bookingDate, "short")}</span>
-												<span aria-hidden>·</span>
+
 												{t.transferGroupId ? (
 													<span>Umbuchung</span>
 												) : t.categoryName ? (
-													<span className="break-words text-text-secondary">
+													<span className="wrap-anywhere text-text-secondary">
 														{t.categoryName}
 													</span>
 												) : (
@@ -499,9 +491,13 @@ function TransactionsPage() {
 														t.counterpartyName ??
 														t.description}
 												</span>
-												<span className="block break-words text-[11px] text-text-muted">
-													{t.description}
-												</span>
+												{(t.merchantName ??
+													t.counterpartyName ??
+													t.description) !== t.description ? (
+													<span className="block break-words text-[11px] text-text-muted">
+														{t.description}
+													</span>
+												) : null}
 												<span className="block break-words text-[11px] text-text-secondary md:hidden">
 													{t.transferGroupId
 														? "Umbuchung"
@@ -537,12 +533,12 @@ function TransactionsPage() {
 													</NativeSelect>
 												)}
 												{t.recurringName ? (
-													<Badge variant="brand" className="ml-1.5">
+													<Badge variant="brand" className="mt-1">
 														wiederkehrend
 													</Badge>
 												) : null}
 											</TableCell>
-											<TableCell className="hidden text-text-secondary lg:table-cell">
+											<TableCell className="hidden wrap-anywhere text-text-secondary lg:table-cell">
 												{t.accountName}
 											</TableCell>
 											<TableCell className="text-right">
@@ -599,7 +595,7 @@ function TransactionsPage() {
 				<Card>
 					<CardHeader
 						title={`Depotbuchungen (${brokerActivity.total.toLocaleString(f.locale)})`}
-						subtitle="Eigene Historie aus den Broker-Depots. Diese Buchungen werden nicht erneut als Bank-Cashflow oder Vermögen addiert."
+						subtitle="Depotbuchungen zählen nicht zum Zahlungsfluss der Bankkonten."
 					/>
 					{brokerActivity.rows.length === 0 ? (
 						<EmptyState
@@ -607,73 +603,73 @@ function TransactionsPage() {
 							description="Für den gewählten Zeitraum liegen keine Brokerbuchungen vor."
 						/>
 					) : (
-						<div className="overflow-x-auto">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Zeitpunkt</TableHead>
-										<TableHead>Art</TableHead>
-										<TableHead>Wertpapier / Referenz</TableHead>
-										<TableHead>Depot</TableHead>
-										<TableHead className="text-right">Betrag</TableHead>
-										<TableHead>Status</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{brokerActivity.rows.map((transaction) => {
-										const depot = sourceAccounts.find(
-											(account) => account.id === transaction.accountId,
-										);
-										return (
-											<TableRow key={transaction.id}>
-												<TableCell className="whitespace-nowrap text-xs">
-													{f.dateTime(transaction.occurredAt)}
-												</TableCell>
-												<TableCell>
-													{INVESTMENT_TRANSACTION_KIND_LABELS[
-														transaction.kind
-													] ?? transaction.kind}
-												</TableCell>
-												<TableCell>
-													<span className="block break-words">
-														{transaction.instrumentName ?? "—"}
-													</span>
-													<span className="block font-mono text-[11px] text-text-muted">
-														{transaction.isin ??
-															`Referenz ···${transaction.sourceId.slice(-8)}`}
-													</span>
-												</TableCell>
-												<TableCell>
-													{depot ? (
-														<Link
-															to="/depots/$id"
-															params={{ id: depot.id }}
-															search={{ page: 1 }}
-															className="text-brand hover:underline"
-														>
-															{depot.label}
-														</Link>
-													) : (
-														"Depot"
-													)}
-												</TableCell>
-												<TableCell className="text-right">
-													<Money
-														amountMinor={transaction.amountMinor}
-														currency={transaction.currency}
-														tone="auto"
-														signed
-													/>
-												</TableCell>
-												<TableCell>
-													{investmentStatusLabel(transaction.status)}
-												</TableCell>
-											</TableRow>
-										);
-									})}
-								</TableBody>
-							</Table>
-						</div>
+						<Table stacked>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Zeitpunkt</TableHead>
+									<TableHead>Art</TableHead>
+									<TableHead>Wertpapier / Referenz</TableHead>
+									<TableHead>Depot</TableHead>
+									<TableHead className="text-right">Betrag</TableHead>
+									<TableHead>Status</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{brokerActivity.rows.map((transaction) => {
+									const depot = sourceAccounts.find(
+										(account) => account.id === transaction.accountId,
+									);
+									return (
+										<TableRow key={transaction.id}>
+											<TableCell
+												label="Zeitpunkt"
+												className="whitespace-nowrap text-xs"
+											>
+												{f.dateTime(transaction.occurredAt)}
+											</TableCell>
+											<TableCell label="Art">
+												{INVESTMENT_TRANSACTION_KIND_LABELS[transaction.kind] ??
+													"—"}
+											</TableCell>
+											<TableCell label="Wertpapier / Referenz">
+												<span className="block break-words">
+													{transaction.instrumentName ?? "—"}
+												</span>
+												<span className="block font-mono text-[11px] text-text-muted">
+													{transaction.isin ??
+														`Referenz ···${transaction.sourceId.slice(-8)}`}
+												</span>
+											</TableCell>
+											<TableCell label="Depot">
+												{depot ? (
+													<Link
+														to="/depots/$id"
+														params={{ id: depot.id }}
+														search={{ page: 1 }}
+														className="inline-flex max-w-full items-center text-brand hover:underline pointer-coarse:min-h-11"
+													>
+														{depot.label}
+													</Link>
+												) : (
+													"Depot"
+												)}
+											</TableCell>
+											<TableCell label="Betrag" className="text-right">
+												<Money
+													amountMinor={transaction.amountMinor}
+													currency={transaction.currency}
+													tone="auto"
+													signed
+												/>
+											</TableCell>
+											<TableCell label="Status">
+												{investmentStatusLabel(transaction.status)}
+											</TableCell>
+										</TableRow>
+									);
+								})}
+							</TableBody>
+						</Table>
 					)}
 					{brokerPages > 1 ? (
 						<div className="flex items-center justify-between border-t border-border px-4 py-2 text-xs text-text-secondary">
@@ -850,7 +846,7 @@ function FilterSheet({
 											)
 										}
 										className={cn(
-											"min-h-11 rounded-control border px-3 text-sm sm:min-h-8 sm:text-xs",
+											"min-h-11 rounded-control border px-3 text-sm sm:min-h-8 pointer-coarse:min-h-11 sm:text-xs",
 											active
 												? "border-brand bg-brand-subtle text-brand"
 												: "border-border-strong bg-surface text-text hover:border-brand",
@@ -921,7 +917,7 @@ function FilterSheet({
 							<option value="amount_asc">Größte Ausgabe</option>
 						</NativeSelect>
 					</Field>
-					<label className="flex min-h-11 items-center gap-2 text-sm text-text-secondary sm:min-h-8">
+					<label className="flex min-h-11 items-center gap-2 text-sm text-text-secondary sm:min-h-8 pointer-coarse:min-h-11">
 						<input
 							type="checkbox"
 							checked={draft.transfers === "hide"}
@@ -979,7 +975,7 @@ function TransactionDialog({
 		<Dialog open onOpenChange={(o) => !o && onClose()}>
 			<DialogContent
 				title={t.merchantName ?? t.counterpartyName ?? t.description}
-				description={`${t.accountName} · ${f.date(t.bookingDate)}${t.valueDate && t.valueDate !== t.bookingDate ? ` (Wertstellung ${f.date(t.valueDate)})` : ""}`}
+				description={`${t.accountName}, ${f.date(t.bookingDate)}${t.valueDate && t.valueDate !== t.bookingDate ? ` (Wertstellung ${f.date(t.valueDate)})` : ""}`}
 				className="max-w-xl"
 			>
 				<TransactionEditor
@@ -1029,7 +1025,7 @@ function TransactionEditor({
 				await invalidate();
 				toast.success(
 					result.ruleApplied > 0
-						? `Gespeichert · Regel angelegt und auf ${result.ruleApplied} weitere ${result.ruleApplied === 1 ? "Buchung" : "Buchungen"} angewendet`
+						? `Gespeichert, Regel angelegt und auf ${result.ruleApplied} weitere ${result.ruleApplied === 1 ? "Buchung" : "Buchungen"} angewendet`
 						: "Gespeichert",
 				);
 				onClose();
@@ -1138,7 +1134,7 @@ function TransactionEditor({
 					<>
 						{t.merchantName ? (
 							// Before the picker: choosing a category saves at once.
-							<label className="flex min-h-9 items-start gap-2 text-xs text-text-secondary">
+							<label className="flex min-h-9 pointer-coarse:min-h-11 items-start gap-2 text-xs text-text-secondary">
 								<input
 									type="checkbox"
 									checked={createRule}
@@ -1235,7 +1231,7 @@ function TransactionEditor({
 						size="sm"
 						className="max-sm:h-11"
 						onClick={() => {
-							if (confirm("Diese Transaktion löschen?"))
+							if (confirm("Diese Buchung löschen?"))
 								remove.mutate({ id: t.id });
 						}}
 					>
@@ -1258,10 +1254,10 @@ function TransactionEditor({
 			</form>
 
 			<details className="border-t border-border pt-3 text-xs">
-				<summary className="flex min-h-9 cursor-pointer items-center font-medium text-text-secondary">
+				<summary className="flex min-h-9 pointer-coarse:min-h-11 cursor-pointer items-center font-medium text-text-secondary">
 					Buchungsdetails und Umbuchung
 				</summary>
-				<dl className="mt-2 grid grid-cols-[110px_1fr] gap-x-3 gap-y-1">
+				<dl className="mt-2 grid grid-cols-[110px_minmax(0,1fr)] wrap-anywhere gap-x-3 gap-y-1">
 					{Object.entries(t.bankDetails ?? {}).map(([key, value]) => (
 						<div key={key} className="contents">
 							<dt className="text-text-muted">
@@ -1310,9 +1306,9 @@ function TransactionEditor({
 							<Input
 								value={linkId}
 								onChange={(e) => setLinkId(e.target.value)}
-								placeholder="Transaktions-ID der Gegenseite"
-								aria-label="Transaktions-ID der Gegenseite"
-								className="font-mono text-xs"
+								placeholder="Buchungs-ID"
+								aria-label="ID der Gegenbuchung"
+								className="font-mono sm:text-xs"
 							/>
 							<Button
 								type="button"
@@ -1330,8 +1326,8 @@ function TransactionEditor({
 								Verknüpfen
 							</Button>
 						</div>
-						<p className="mt-1 break-all font-mono text-[10px] text-text-muted">
-							Diese Transaktion: {t.id}
+						<p className="mt-2 wrap-anywhere text-xs text-text-muted">
+							Buchungs-ID <span className="block font-mono">{t.id}</span>
 						</p>
 					</div>
 				)}
@@ -1356,7 +1352,7 @@ function AddTransactionDialog({
 		orpc.transactions.create.mutationOptions({
 			onSuccess: async () => {
 				await invalidate();
-				toast.success("Transaktion hinzugefügt");
+				toast.success("Buchung hinzugefügt");
 				onOpenChange(false);
 			},
 			onError: reportError,
@@ -1365,8 +1361,8 @@ function AddTransactionDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
-				title="Transaktion hinzufügen"
-				description="Negative Beträge verlassen das Konto. Markiere bekannte künftige Zahlungen als ausstehend, damit sie in die Prognose einfließen."
+				title="Buchung hinzufügen"
+				description="Ausgaben mit Minuszeichen eingeben. Ausstehende Zahlungen fließen in die Prognose ein."
 			>
 				<form
 					onSubmit={(e) => {
@@ -1406,13 +1402,11 @@ function AddTransactionDialog({
 						/>
 					</Field>
 					<Field label="Betrag" htmlFor="a-amount">
-						<Input
+						<AmountInput
 							id="a-amount"
 							name="amount"
-							inputMode="decimal"
 							placeholder="−12,50"
 							required
-							className="amount"
 							autoFocus
 						/>
 					</Field>
@@ -1445,7 +1439,7 @@ function AddTransactionDialog({
 					<Field label="Notizen" htmlFor="a-notes" className="sm:col-span-2">
 						<Textarea id="a-notes" name="notes" rows={2} />
 					</Field>
-					<div className="flex justify-end gap-2 sm:col-span-2">
+					<DialogFooter className="sm:col-span-2">
 						<Button
 							type="button"
 							variant="ghost"
@@ -1456,7 +1450,7 @@ function AddTransactionDialog({
 						<Button type="submit" disabled={create.isPending}>
 							Hinzufügen
 						</Button>
-					</div>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>

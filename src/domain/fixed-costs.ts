@@ -208,6 +208,7 @@ export function groupFixedCosts<
 			counted: active && monthlyMinor !== null && !viaPayroll,
 			viaPayroll,
 			divergence:
+				payment?.currency === contract?.currency &&
 				agreed !== null &&
 				booked !== null &&
 				Math.abs(Math.abs(booked) - agreed) > DIVERGENCE_TOLERANCE_MINOR

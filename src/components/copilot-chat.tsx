@@ -836,15 +836,12 @@ export function CopilotConnectGate({ children }: { children: ReactNode }) {
 	if (status.connected) return <>{children}</>;
 	return (
 		<Card>
-			<CardHeader
-				title="ChatGPT-Konto verbinden"
-				subtitle="Keine API-Kosten. Die Nutzung läuft innerhalb Ihres ChatGPT-Tarifs."
-			/>
+			<CardHeader title="Konto verbinden" />
 			<CardBody className="space-y-4">
 				{login ? (
 					<div className="rounded-md border border-brand/30 bg-brand-subtle p-4">
 						<p className="text-sm font-medium text-text">
-							1. OpenAI öffnen und 2. diesen Code eingeben
+							Geben Sie diesen Code bei OpenAI ein.
 						</p>
 						<div className="mt-3 flex flex-wrap items-center gap-2">
 							<code className="rounded-md border border-border-strong bg-surface px-4 py-2 font-mono text-xl font-semibold tracking-[0.18em] text-text">
@@ -853,9 +850,13 @@ export function CopilotConnectGate({ children }: { children: ReactNode }) {
 							<Button
 								type="button"
 								variant="outline"
-								onClick={() => {
-									navigator.clipboard.writeText(login.userCode);
-									toast.success("Code kopiert");
+								onClick={async () => {
+									try {
+										await navigator.clipboard.writeText(login.userCode);
+										toast.success("Code kopiert");
+									} catch {
+										toast.error("Bitte kopieren Sie den Code von Hand.");
+									}
 								}}
 							>
 								<Copy /> Kopieren
@@ -874,8 +875,9 @@ export function CopilotConnectGate({ children }: { children: ReactNode }) {
 				) : (
 					<>
 						<p className="text-sm text-text-secondary">
-							Sie melden sich direkt bei OpenAI an. Fortuna erhält keine
-							Zugangsdaten und speichert die erneuerbare Sitzung verschlüsselt.
+							Melden Sie sich bei OpenAI an, um mit Herrn Körner über Ihre
+							Buchungen zu sprechen. Fortuna speichert die Sitzung
+							verschlüsselt.
 						</p>
 						<Button
 							onClick={() => startLogin.mutate(undefined)}

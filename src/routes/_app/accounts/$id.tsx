@@ -24,8 +24,13 @@ import { StatRow, StatTile } from "@/components/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import {
+	AmountInput,
+	Input,
+	NativeSelect,
+	Textarea,
+} from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import {
 	Table,
@@ -116,6 +121,7 @@ function AccountDetail() {
 	const navigate = useNavigate();
 	const invalidate = useInvalidateAll();
 	const [edit, setEdit] = useState(false);
+	const [showLimit, setShowLimit] = useState(false);
 	const [balanceOpen, setBalanceOpen] = useState(false);
 	const [cashEntry, setCashEntry] = useState<CashEntryMode | null>(null);
 	const isWallet = account.type === "cash" && account.isActive;
@@ -150,18 +156,28 @@ function AccountDetail() {
 			<HeroPanel className="px-4 py-6 sm:px-7 sm:py-7">
 				<div className="flex flex-wrap items-start justify-between gap-4">
 					<div className="min-w-0">
-						<h1 className="font-display text-[26px] font-normal leading-tight tracking-[-0.01em] text-hero-text">
+						<h1 className="wrap-anywhere font-display text-[26px] font-normal leading-tight tracking-[-0.01em] text-hero-text">
 							{account.name}
 						</h1>
-						<span className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-hero-muted">
+						<span className="mt-1.5 flex wrap-anywhere flex-wrap items-center gap-2 text-[13px] text-hero-muted">
 							<Link to="/accounts" className="text-glow hover:underline">
 								Konten
 							</Link>
-							<span>·</span>
-							{account.institution ?? "—"} · {ACCOUNT_TYPE_LABELS[account.type]}{" "}
-							· {account.currency}
+							<span>
+								{[
+									account.institution,
+									ACCOUNT_TYPE_LABELS[account.type] === account.name
+										? null
+										: ACCOUNT_TYPE_LABELS[account.type],
+									account.currency,
+								]
+									.filter(Boolean)
+									.join(", ")}
+							</span>
 							{account.iban ? (
-								<span className="font-mono text-xs">{account.iban}</span>
+								<span className="break-all font-mono text-xs">
+									{account.iban}
+								</span>
 							) : null}
 							<Badge
 								variant={
@@ -177,7 +193,7 @@ function AccountDetail() {
 					</div>
 				</div>
 				<div className="mt-7 flex flex-col items-center gap-7 sm:flex-row sm:items-end sm:justify-between">
-					<div className="min-w-0 max-sm:text-center">
+					<div className="min-w-0 max-w-full max-sm:text-center">
 						<HeroLabel>Saldo</HeroLabel>
 						<p
 							className={cn(
@@ -195,7 +211,13 @@ function AccountDetail() {
 							Stand {account.balanceAsOf ? f.date(account.balanceAsOf) : "—"}
 						</p>
 					</div>
-					<HeroActions className="max-sm:w-full">
+					<HeroActions
+						className={cn(
+							"max-sm:w-full",
+							isWallet &&
+								"max-sm:grid max-sm:grid-cols-2 max-sm:justify-items-center min-[420px]:max-sm:grid-cols-4",
+						)}
+					>
 						{isWallet ? (
 							// A wallet's daily jobs, one tap from its page: the spend,
 							// the money coming in, and the count.
@@ -234,7 +256,13 @@ function AccountDetail() {
 						<HeroAction
 							icon={Pencil}
 							label="Bearbeiten"
-							onClick={() => setEdit(true)}
+							onClick={() => {
+								setShowLimit(
+									account.type === "credit_card" ||
+										account.creditLimitMinor !== null,
+								);
+								setEdit(true);
+							}}
 						/>
 					</HeroActions>
 				</div>
@@ -262,15 +290,15 @@ function AccountDetail() {
 					}
 				/>
 				<StatTile
-					label="Transaktionen"
+					label="Buchungen"
 					value={String(txs.total)}
 					detail={
 						<Link
 							to="/transactions"
 							search={{ accountId: id }}
-							className="text-brand hover:underline"
+							className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 						>
-							In Transaktionen öffnen
+							Alle Umsätze anzeigen
 						</Link>
 					}
 				/>
@@ -313,89 +341,87 @@ function AccountDetail() {
 					onClose={() => setCashEntry(null)}
 				/>
 			) : null}
+			{history.length > 1 ? (
+				<Card>
+					<CardHeader title="Saldoverlauf" />
+					<CardBody>
+						<LineChart
+							ariaLabel={`Saldoverlauf von ${account.name}`}
+							series={[
+								{
+									key: "b",
+									label: "Saldo",
+									points: history.map((h) => ({
+										x: h.date,
+										y: h.balanceMinor,
+									})),
+									area: true,
+								},
+							]}
+							currency={account.currency}
+							height={220}
+							// Ticks a year apart, printed as day and month with no year,
+							// read as if the chart ran backwards through the calendar:
+							// "18. Sept · 18. Aug · 18. Juli" on a line rising to 2036.
+							xLabel={(x, _index, all) =>
+								(all.at(-1) ?? "").slice(0, 4) !== (all[0] ?? "").slice(0, 4)
+									? f.date(x, "month")
+									: f.date(x, "short")
+							}
+						/>
+					</CardBody>
+				</Card>
+			) : null}
 			<Card>
-				<CardHeader
-					title="Saldoverlauf"
-					subtitle="Erfasste Kontostände zusammen mit den gebuchten Transaktionen"
-				/>
-				<CardBody>
-					<LineChart
-						ariaLabel={`Saldoverlauf von ${account.name}`}
-						series={[
-							{
-								key: "b",
-								label: "Saldo",
-								points: history.map((h) => ({ x: h.date, y: h.balanceMinor })),
-								area: true,
-							},
-						]}
-						currency={account.currency}
-						height={220}
-						// Ticks a year apart, printed as day and month with no year,
-						// read as if the chart ran backwards through the calendar:
-						// "18. Sept · 18. Aug · 18. Juli" on a line rising to 2036.
-						xLabel={(x, _index, all) =>
-							(all.at(-1) ?? "").slice(0, 4) !== (all[0] ?? "").slice(0, 4)
-								? f.date(x, "month")
-								: f.date(x, "short")
-						}
-					/>
-				</CardBody>
-			</Card>
-			<Card>
-				<CardHeader
-					title={`Transaktionen (${txs.total})`}
-					subtitle="Gesamte Kontohistorie, seitenweise durchblätterbar"
-					action={
-						<Link
-							to="/transactions"
-							search={{ accountId: id }}
-							className="text-xs text-brand hover:underline"
-						>
-							In der Gesamtübersicht öffnen
-						</Link>
-					}
-				/>
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Datum</TableHead>
-							<TableHead>Händler</TableHead>
-							<TableHead className="hidden md:table-cell">Kategorie</TableHead>
-							<TableHead className="text-right">Betrag</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{txs.rows.map((t) => (
-							<TableRow
-								key={t.id}
-								onActivate={() =>
-									navigate({
-										to: "/transactions",
-										search: { accountId: id, highlight: t.id },
-									})
-								}
-							>
-								<TableCell className="font-mono text-xs text-text-muted">
-									{f.date(t.bookingDate, "short")}
-								</TableCell>
-								<TableCell className="max-w-[320px] break-words">
-									{t.merchantName ?? t.description}
-								</TableCell>
-								<TableCell className="hidden text-text-secondary md:table-cell">
-									{t.categoryName ?? "—"}
-								</TableCell>
-								<TableCell className="text-right">
-									<Money
-										amountMinor={t.amountMinor}
-										currency={t.currency}
-										tone={t.amountMinor > 0 ? "positive" : "default"}
-									/>
-								</TableCell>
+				<CardHeader title="Buchungen" />
+				{txs.rows.length === 0 ? (
+					<CardBody className="text-sm text-text-secondary">
+						Noch keine Buchungen vorhanden.
+					</CardBody>
+				) : (
+					<Table className="max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
+						<TableHeader>
+							<TableRow>
+								<TableHead>Datum</TableHead>
+								<TableHead>Händler</TableHead>
+								<TableHead className="hidden md:table-cell">
+									Kategorie
+								</TableHead>
+								<TableHead className="text-right">Betrag</TableHead>
 							</TableRow>
-						))}
-					</TableBody>
-				</Table>
+						</TableHeader>
+						<TableBody>
+							{txs.rows.map((t) => (
+								<TableRow
+									key={t.id}
+									onActivate={() =>
+										navigate({
+											to: "/transactions",
+											search: { accountId: id, highlight: t.id },
+										})
+									}
+								>
+									<TableCell className="whitespace-nowrap font-mono text-xs text-text-muted">
+										{f.date(t.bookingDate, "short")}
+									</TableCell>
+									<TableCell className="max-w-[320px] wrap-anywhere">
+										{t.merchantName ?? t.description}
+									</TableCell>
+									<TableCell className="hidden text-text-secondary md:table-cell">
+										{t.categoryName ?? "—"}
+									</TableCell>
+									<TableCell className="text-right">
+										<Money
+											amountMinor={t.amountMinor}
+											currency={t.currency}
+											tone={t.amountMinor > 0 ? "positive" : "default"}
+										/>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				)}
 				{transactionPages > 1 ? (
 					<div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2 text-xs text-text-secondary">
 						<span>
@@ -448,7 +474,9 @@ function AccountDetail() {
 								type: str(form, "type") as (typeof ACCOUNT_TYPES)[number],
 								currency: str(form, "currency"),
 								iban: optStr(form, "iban"),
-								creditLimitMinor: amount(form, "creditLimit"),
+								...(showLimit
+									? { creditLimitMinor: amount(form, "creditLimit") }
+									: {}),
 								includeInNetWorth: form.get("includeInNetWorth") === "on",
 								isActive: form.get("isActive") === "on",
 								notes: optStr(form, "notes"),
@@ -472,7 +500,17 @@ function AccountDetail() {
 							/>
 						</Field>
 						<Field label="Typ" htmlFor="e-type">
-							<NativeSelect id="e-type" name="type" defaultValue={account.type}>
+							<NativeSelect
+								id="e-type"
+								name="type"
+								defaultValue={account.type}
+								onChange={(event) =>
+									setShowLimit(
+										event.currentTarget.value === "credit_card" ||
+											account.creditLimitMinor !== null,
+									)
+								}
+							>
 								{ACCOUNT_TYPES.map((t) => (
 									<option key={t} value={t}>
 										{ACCOUNT_TYPE_LABELS[t]}
@@ -499,17 +537,20 @@ function AccountDetail() {
 								className="font-mono"
 							/>
 						</Field>
-						<Field label="Kreditrahmen" htmlFor="e-limit">
-							<Input
+						<Field
+							label="Kreditrahmen"
+							htmlFor="e-limit"
+							className={showLimit ? undefined : "hidden"}
+						>
+							<AmountInput
 								id="e-limit"
+								disabled={!showLimit}
 								name="creditLimit"
 								defaultValue={toAmountInput(account.creditLimitMinor)}
-								inputMode="decimal"
-								className="amount"
 							/>
 						</Field>
 						<div className="flex flex-col gap-2 text-xs text-text-secondary sm:col-span-2">
-							<label className="flex items-center gap-2">
+							<label className="flex items-center gap-2 pointer-coarse:min-h-11">
 								<input
 									type="checkbox"
 									name="includeInNetWorth"
@@ -518,15 +559,14 @@ function AccountDetail() {
 								/>{" "}
 								Im Nettovermögen berücksichtigen
 							</label>
-							<label className="flex items-center gap-2">
+							<label className="flex items-center gap-2 pointer-coarse:min-h-11">
 								<input
 									type="checkbox"
 									name="isActive"
 									defaultChecked={account.isActive}
 									className="accent-brand"
 								/>{" "}
-								Aktiv — ein inaktives Konto verschwindet aus der Kontenliste und
-								zählt nicht mehr zum Nettovermögen
+								Aktiv. Inaktive Konten zählen nicht zum Nettovermögen.
 							</label>
 						</div>
 						<Field label="Notizen" htmlFor="e-notes" className="sm:col-span-2">
@@ -537,7 +577,7 @@ function AccountDetail() {
 								rows={2}
 							/>
 						</Field>
-						<div className="flex justify-end gap-2 sm:col-span-2">
+						<DialogFooter className="sm:col-span-2">
 							<Button
 								type="button"
 								variant="ghost"
@@ -548,7 +588,7 @@ function AccountDetail() {
 							<Button type="submit" disabled={update.isPending}>
 								Speichern
 							</Button>
-						</div>
+						</DialogFooter>
 					</form>
 				</DialogContent>
 			</Dialog>
@@ -556,7 +596,7 @@ function AccountDetail() {
 			<Dialog open={balanceOpen} onOpenChange={setBalanceOpen}>
 				<DialogContent
 					title="Kontostand erfassen"
-					description="Ein abgelesener Kontostand zu einem Datum. Der neueste wird zum aktuellen Saldo; ältere Werte verankern den Verlauf."
+					description="Der neueste Kontostand bestimmt den Saldo. Ältere Werte ergänzen den Verlauf."
 				>
 					<form
 						onSubmit={(e) => {
@@ -582,17 +622,15 @@ function AccountDetail() {
 							/>
 						</Field>
 						<Field label={`Saldo (${account.currency})`} htmlFor="b-bal">
-							<Input
+							<AmountInput
 								id="b-bal"
 								name="balance"
-								inputMode="decimal"
 								defaultValue={toAmountInput(account.currentBalanceMinor)}
 								required
-								className="amount"
 								autoFocus
 							/>
 						</Field>
-						<div className="flex justify-end gap-2 sm:col-span-2">
+						<DialogFooter className="sm:col-span-2">
 							<Button
 								type="button"
 								variant="ghost"
@@ -603,7 +641,7 @@ function AccountDetail() {
 							<Button type="submit" disabled={record.isPending}>
 								Erfassen
 							</Button>
-						</div>
+						</DialogFooter>
 					</form>
 				</DialogContent>
 			</Dialog>

@@ -89,16 +89,14 @@ function CashflowPage() {
 		report.previousCoverage.monthsWithData >=
 		Math.max(1, Math.ceil(report.previousCoverage.months / 2));
 	const comparisonNote = comparable
-		? null
-		: report.previousCoverage.monthsWithData === 0
-			? "Für den Zeitraum davor sind keine Buchungen erfasst, ein Vergleich ist deshalb nicht möglich."
-			: `Der Zeitraum davor ist nur zu ${report.previousCoverage.monthsWithData} von ${report.previousCoverage.months} Monaten erfasst — Vergleichswerte wären irreführend.`;
+		? `Vergleich mit den vorherigen ${months} Monaten`
+		: `Kein Vergleich möglich. Buchungen für ${report.previousCoverage.monthsWithData} von ${report.previousCoverage.months} Vormonaten vorhanden.`;
 
 	return (
 		<div className="space-y-5">
 			<PageHeader
 				title="Zahlungsfluss"
-				subtitle={`${f.date(report.from, "month")} bis ${f.date(report.to, "month")} · ohne interne Umbuchungen · ${report.baseCurrency}`}
+				subtitle={`${f.date(report.from, "month")} bis ${f.date(report.to, "month")}, ohne interne Umbuchungen`}
 				actions={
 					<NativeSelect
 						aria-label="Zeitraum"
@@ -123,7 +121,7 @@ function CashflowPage() {
 					Wechselkurs verfügbar ist.
 				</p>
 			) : null}
-			<StatRow className="xl:grid-cols-4">
+			<StatRow className="md:grid-cols-2 md:divide-x-0 xl:grid-cols-4 xl:divide-x">
 				<StatTile
 					label="Einnahmen"
 					value={
@@ -144,9 +142,7 @@ function CashflowPage() {
 									report.totals.incomeMinor,
 								)}
 							/>
-						) : (
-							<span className="text-text-muted">kein Vergleichszeitraum</span>
-						)
+						) : null
 					}
 				/>
 				<StatTile
@@ -160,6 +156,7 @@ function CashflowPage() {
 					detail={
 						comparable ? (
 							<Delta
+								className="text-text-secondary"
 								amountMinor={
 									report.totals.expenseMinor - report.previous.expenseMinor
 								}
@@ -168,9 +165,7 @@ function CashflowPage() {
 									report.totals.expenseMinor,
 								)}
 							/>
-						) : (
-							<span className="text-text-muted">kein Vergleichszeitraum</span>
-						)
+						) : null
 					}
 				/>
 				<StatTile
@@ -193,7 +188,7 @@ function CashflowPage() {
 					}
 				/>
 				<StatTile
-					label="Monatlicher Durchschnitt"
+					label="Monatlicher Saldo im Schnitt"
 					value={
 						<Money
 							amountMinor={report.averages.netMinor}
@@ -208,7 +203,7 @@ function CashflowPage() {
 							{f.money(report.averages.incomeMinor, undefined, {
 								compact: true,
 							})}{" "}
-							· Ausgaben{" "}
+							und Ausgaben{" "}
 							{f.money(report.averages.expenseMinor, undefined, {
 								compact: true,
 							})}
@@ -220,9 +215,9 @@ function CashflowPage() {
 				<Card>
 					<CardHeader
 						title="Einnahmen und Ausgaben"
-						subtitle="Balken je Monat, Linie als gleitender 3-Monats-Saldo"
+						subtitle="Die Linie zeigt den durchschnittlichen Saldo der letzten drei Monate."
 					/>
-					<CardBody>
+					<CardBody className="flex flex-1 items-center">
 						<BarChart
 							ariaLabel="Monatliche Einnahmen und Ausgaben"
 							groups={groups}
@@ -252,36 +247,43 @@ function CashflowPage() {
 				<Card>
 					<CardHeader
 						title="Ausgaben nach Kategorie"
-						subtitle={
-							comparisonNote ??
-							`im Vergleich zu den vorherigen ${months} Monaten`
-						}
+						subtitle={report.categories.length ? comparisonNote : undefined}
 					/>
 					<CardBody>
-						<BarList
-							items={report.categories.slice(0, 10).map((c) => {
-								const prev = prevByCat.get(c.categoryId) ?? 0;
-								const pct = percentChange(prev, c.amountMinor);
-								return {
-									key: c.categoryId ?? "none",
-									label: c.name,
-									amountMinor: c.amountMinor,
-									secondary: !comparable
-										? ""
-										: pct === null
-											? "erstmals"
-											: f.percent(pct),
-									href: "/transactions",
-									search: c.categoryId
-										? {
-												categoryId: c.categoryId,
-												from: report.from,
-												to: report.to,
-											}
-										: { uncategorised: true, from: report.from, to: report.to },
-								};
-							})}
-						/>
+						{report.categories.length ? (
+							<BarList
+								items={report.categories.slice(0, 10).map((c) => {
+									const prev = prevByCat.get(c.categoryId) ?? 0;
+									const pct = percentChange(prev, c.amountMinor);
+									return {
+										key: c.categoryId ?? "none",
+										label: c.name,
+										amountMinor: c.amountMinor,
+										secondary: !comparable
+											? ""
+											: pct === null
+												? "erstmals"
+												: f.percent(pct),
+										href: "/transactions",
+										search: c.categoryId
+											? {
+													categoryId: c.categoryId,
+													from: report.from,
+													to: report.to,
+												}
+											: {
+													uncategorised: true,
+													from: report.from,
+													to: report.to,
+												},
+									};
+								})}
+							/>
+						) : (
+							<p className="text-sm text-text-secondary">
+								Keine Ausgaben im gewählten Zeitraum.
+							</p>
+						)}
 					</CardBody>
 				</Card>
 			</div>
@@ -320,7 +322,7 @@ function CashflowPage() {
 											to: endOfMonth(`${m.month}-01`),
 											transfers: "hide",
 										}}
-										className="hover:underline"
+										className="hover:underline pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-0 pointer-coarse:after:h-11"
 									>
 										{monthLabel(m.month, f.locale)}
 									</Link>
@@ -414,13 +416,14 @@ function CashflowPage() {
 			<Card>
 				<CardHeader
 					title="Prognose"
-					subtitle={`Heute ${f.money(forecast.openingBalanceMinor)} · durchgezogen: geplante Zahlungen · gestrichelt: mit wiederkehrenden Schätzwerten · Band: unregelmäßige Ausgaben`}
+					subtitle={`Heute ${f.money(forecast.openingBalanceMinor)}`}
 					action={
 						<NativeSelect
 							aria-label="Prognosezeitraum"
 							value={horizon}
 							onChange={(e) =>
 								navigate({
+									resetScroll: false,
 									search: (p) => ({ ...p, horizon: Number(e.target.value) }),
 								})
 							}
@@ -434,7 +437,7 @@ function CashflowPage() {
 					}
 				/>
 				<CardBody className="space-y-4">
-					<div className="grid gap-3 sm:grid-cols-4">
+					<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 						<div>
 							<p className="label-caps">Geplante Zahlungen</p>
 							<Money
@@ -444,12 +447,14 @@ function CashflowPage() {
 								className="mt-1 block text-sm"
 							/>
 							<p className="text-[11px] text-text-muted">
-								{forecast.assumptions.scheduledCount} ausstehende Transaktionen
-								· sicher
+								{forecast.assumptions.scheduledCount}{" "}
+								{forecast.assumptions.scheduledCount === 1
+									? "Vormerkung"
+									: "Vormerkungen"}
 							</p>
 						</div>
 						<div>
-							<p className="label-caps">Wiederkehrende Schätzung</p>
+							<p className="label-caps">Wiederkehrende Zahlungen</p>
 							<Money
 								amountMinor={forecast.recurringNetMinor}
 								tone="auto"
@@ -457,11 +462,48 @@ function CashflowPage() {
 								className="mt-1 block text-sm"
 							/>
 							<p className="text-[11px] text-text-muted">
-								{forecast.assumptions.recurringCount} laufende Zahlungen
+								{forecast.assumptions.recurringCount}{" "}
+								{forecast.assumptions.recurringCount === 1
+									? "Zahlung"
+									: "Zahlungen"}
 								{forecast.assumptions.contractCount > 0
-									? ` · ${forecast.assumptions.contractCount} aus Verträgen`
-									: ""}{" "}
-								· geschätzt
+									? ` und ${forecast.assumptions.contractCount} ${forecast.assumptions.contractCount === 1 ? "Vertrag" : "Verträge"}`
+									: ""}
+							</p>
+						</div>
+						<div>
+							<p className="label-caps">Unregelmäßige Ausgaben</p>
+							<Money
+								amountMinor={forecast.irregularNetMinor}
+								tone="auto"
+								signed
+								className="mt-1 block text-sm"
+							/>
+							<p className="text-[11px] text-text-muted">
+								{f.money(forecast.assumptions.irregularDailyNetMinor)} pro Tag
+								im Durchschnitt
+							</p>
+						</div>
+						<div>
+							<p className="label-caps">Voraussichtlicher Endstand</p>
+							<Money
+								amountMinor={forecast.endBalanceMinor}
+								tone="accent"
+								className="mt-1 block text-sm"
+							/>
+							<p className="text-[11px] text-text-muted">
+								Spanne{" "}
+								{f.money(
+									forecast.points[forecast.points.length - 1]?.lowMinor ?? 0,
+									undefined,
+									{ compact: true },
+								)}{" "}
+								bis{" "}
+								{f.money(
+									forecast.points[forecast.points.length - 1]?.highMinor ?? 0,
+									undefined,
+									{ compact: true },
+								)}
 							</p>
 						</div>
 						{forecast.assumptions.contractGaps.length ? (
@@ -484,42 +526,12 @@ function CashflowPage() {
 								{forecast.unconverted.join(", ")}.
 							</p>
 						) : null}
-						<div>
-							<p className="label-caps">Unregelmäßige Ausgaben</p>
-							<Money
-								amountMinor={forecast.irregularNetMinor}
-								tone="auto"
-								signed
-								className="mt-1 block text-sm"
-							/>
-							<p className="text-[11px] text-text-muted">
-								{f.money(forecast.assumptions.irregularDailyNetMinor)} pro Tag
-								aus dem Verlauf · unsicher
-							</p>
-						</div>
-						<div>
-							<p className="label-caps">Voraussichtlicher Endstand</p>
-							<Money
-								amountMinor={forecast.endBalanceMinor}
-								tone="accent"
-								className="mt-1 block text-sm"
-							/>
-							<p className="text-[11px] text-text-muted">
-								Spanne{" "}
-								{f.money(
-									forecast.points[forecast.points.length - 1]?.lowMinor ?? 0,
-									undefined,
-									{ compact: true },
-								)}{" "}
-								–{" "}
-								{f.money(
-									forecast.points[forecast.points.length - 1]?.highMinor ?? 0,
-									undefined,
-									{ compact: true },
-								)}
-							</p>
-						</div>
 					</div>
+					<p className="text-xs text-text-secondary">
+						Die durchgezogene Linie zeigt nur Vormerkungen. Die gestrichelten
+						Linien ergänzen erst wiederkehrende Zahlungen und dann unregelmäßige
+						Ausgaben. Die Fläche zeigt die mögliche Spanne.
+					</p>
 					<LineChart
 						ariaLabel="Zahlungsflussprognose"
 						series={[
@@ -571,14 +583,14 @@ function CashflowPage() {
 						</p>
 					) : null}
 					<details>
-						<summary className="cursor-pointer text-xs font-medium text-text-secondary">
+						<summary className="cursor-pointer text-xs font-medium text-text-secondary pointer-coarse:min-h-11">
 							Anstehende Zahlungen im Zeitraum ({forecast.events.length})
 						</summary>
 						<ul className="mt-2 max-h-72 divide-y divide-border overflow-y-auto text-xs">
 							{forecast.events.map((e, i) => (
 								<li
 									key={`${e.sourceId}-${e.date}-${i}`}
-									className="flex items-center justify-between gap-3 py-1.5"
+									className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5"
 								>
 									<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
 										<span className="font-mono text-text-muted">
@@ -593,7 +605,7 @@ function CashflowPage() {
 										amountMinor={e.amountMinor}
 										tone="auto"
 										signed
-										className="shrink-0 text-xs"
+										className="ml-auto text-xs"
 									/>
 								</li>
 							))}

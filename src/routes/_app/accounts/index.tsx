@@ -7,9 +7,14 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import {
+	AmountInput,
+	Input,
+	NativeSelect,
+	Textarea,
+} from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import {
 	Table,
@@ -71,7 +76,6 @@ function AccountsPage() {
 		<div className="space-y-5">
 			<PageHeader
 				title="Konten & Depots"
-				subtitle={`${active.length} Konten${depots.length ? ` · ${depots.length} verbundene Depots` : ""} · Salden wie erfasst oder synchronisiert`}
 				actions={
 					<Button onClick={() => setOpen(true)}>
 						<Plus /> Konto hinzufügen
@@ -82,7 +86,7 @@ function AccountsPage() {
 				{active.length === 0 ? (
 					<EmptyState
 						title="Noch keine Bank- oder Bargeldkonten"
-						description="Füge ein Girokonto, Sparkonto, eine Kreditkarte oder Bargeld hinzu. Depots stehen separat darunter."
+						description="Hier können Sie ein Girokonto, ein Sparkonto, eine Kreditkarte oder Bargeld erfassen."
 						action={
 							<Button onClick={() => setOpen(true)}>Konto hinzufügen</Button>
 						}
@@ -108,9 +112,14 @@ function AccountsPage() {
 												{a.name}
 											</span>
 											<span className="mt-0.5 block break-words text-xs text-text-muted">
-												{[a.institution, ACCOUNT_TYPE_LABELS[a.type] ?? "—"]
+												{[
+													a.institution,
+													ACCOUNT_TYPE_LABELS[a.type] === a.name
+														? null
+														: ACCOUNT_TYPE_LABELS[a.type],
+												]
 													.filter(Boolean)
-													.join(" · ")}
+													.join(", ")}
 											</span>
 										</span>
 										<span className="shrink-0 text-right">
@@ -148,7 +157,7 @@ function AccountsPage() {
 										<TableHead className="hidden lg:table-cell">
 											Letzte Aktivität
 										</TableHead>
-										<TableHead className="text-right">Transaktionen</TableHead>
+										<TableHead className="text-right">Buchungen</TableHead>
 										<TableHead className="text-right">Saldo</TableHead>
 									</TableRow>
 								</TableHeader>
@@ -163,7 +172,7 @@ function AccountsPage() {
 											<TableCell>
 												<span className="font-medium text-text">{a.name}</span>
 												<span className="block break-words text-[11px] text-text-muted">
-													{a.institution ?? "—"}
+													{a.institution}
 													{a.iban ? (
 														<span className="ml-2 break-all font-mono">
 															{a.iban.replace(/(.{4})/g, "$1 ").trim()}
@@ -197,10 +206,10 @@ function AccountsPage() {
 													to="/transactions"
 													search={{ accountId: a.id }}
 													onClick={(event) => event.stopPropagation()}
-													className="text-brand hover:underline"
+													className="inline-flex items-center justify-end text-brand hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
 													aria-label={`Alle ${a.transactionCount} Transaktionen von ${a.name}`}
 												>
-													{a.transactionCount} Buchungen
+													{a.transactionCount}
 												</Link>
 											</TableCell>
 											<TableCell className="text-right">
@@ -241,10 +250,7 @@ function AccountsPage() {
 			</Card>
 			{depots.length > 0 ? (
 				<Card>
-					<CardHeader
-						title="Depots"
-						subtitle="Getrennt geführt, nicht doppelt gezählt."
-					/>
+					<CardHeader title="Depots" />
 					<ul className="border-t border-border">
 						{depots.map((depot) => (
 							<li
@@ -275,15 +281,16 @@ function AccountsPage() {
 											</Badge>
 										</span>
 										<span className="mt-0.5 block break-words text-xs text-text-muted">
-											{depot.method === "cli" ? "Automatisch" : "Geschätzt"} ·{" "}
+											{depot.method === "cli"
+												? "Automatisch"
+												: "Manuell importiert"}
+											,{" "}
 											{depot.lastSyncAt
 												? `Abgleich ${f.dateTime(depot.lastSyncAt)}`
 												: "ohne Abgleich"}{" "}
-											· {depot.positionCount} Positionen ·{" "}
-											{depot.transactionCount} Buchungen
 										</span>
 									</span>
-									<span className="grid shrink-0 grid-cols-2 gap-x-5 text-right">
+									<span className="flex max-w-full flex-wrap justify-end gap-x-5 gap-y-2 text-right">
 										<span>
 											<span className="label-caps block">Depotwert</span>
 											{depot.portfolioValueMinor === null ? (
@@ -348,11 +355,13 @@ function AccountsPage() {
 					</ul>
 				</Card>
 			) : null}
-			<AccountDialog
-				open={open}
-				onOpenChange={setOpen}
-				defaultCurrency={settings.baseCurrency}
-			/>
+			{open ? (
+				<AccountDialog
+					open={open}
+					onOpenChange={setOpen}
+					defaultCurrency={settings.baseCurrency}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -399,7 +408,7 @@ export function AccountDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
 				title="Konto hinzufügen"
-				description="Importierte Transaktionen verändern den Saldo. Einen abgelesenen Kontostand kannst du jederzeit erfassen."
+				description="Buchungen nach dem Stichtag verändern den Saldo."
 			>
 				<form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
 					<Field label="Name" htmlFor="acc-name" className="sm:col-span-2">
@@ -454,14 +463,16 @@ export function AccountDialog({
 					<Field
 						label="Aktueller Saldo"
 						htmlFor="acc-opening"
-						hint="Bei offenen Kreditkartenschulden negativ eingeben."
+						hint={
+							type === "credit_card"
+								? "Offene Beträge auf der Kreditkarte negativ eingeben."
+								: undefined
+						}
 					>
-						<Input
+						<AmountInput
 							id="acc-opening"
 							name="openingBalance"
-							inputMode="decimal"
 							placeholder="0,00"
-							className="amount"
 						/>
 					</Field>
 					<Field label="Stand vom" htmlFor="acc-opening-date">
@@ -479,14 +490,13 @@ export function AccountDialog({
 						// saying it did not apply — an input that exists to be ignored.
 						className={type === "credit_card" ? undefined : "hidden"}
 					>
-						<Input
+						<AmountInput
 							id="acc-limit"
+							disabled={type !== "credit_card"}
 							name="creditLimit"
-							inputMode="decimal"
-							className="amount"
 						/>
 					</Field>
-					<label className="flex items-center gap-2 text-xs text-text-secondary sm:col-span-2">
+					<label className="flex items-center gap-2 pointer-coarse:min-h-11 text-xs text-text-secondary sm:col-span-2">
 						<input
 							type="checkbox"
 							name="includeInNetWorth"
@@ -498,7 +508,7 @@ export function AccountDialog({
 					<Field label="Notizen" htmlFor="acc-notes" className="sm:col-span-2">
 						<Textarea id="acc-notes" name="notes" rows={2} />
 					</Field>
-					<div className="flex justify-end gap-2 sm:col-span-2">
+					<DialogFooter className="sm:col-span-2">
 						<Button
 							type="button"
 							variant="ghost"
@@ -509,7 +519,7 @@ export function AccountDialog({
 						<Button type="submit" disabled={create.isPending}>
 							Konto hinzufügen
 						</Button>
-					</div>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>
