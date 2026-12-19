@@ -325,19 +325,27 @@ function AssetRowButton({
 	return (
 		<SheetRow
 			title={a.name}
-			meta={[
-				ASSET_CATEGORY_LABELS[a.category] ?? "—",
-				a.currency !== baseCurrency ? a.currency : null,
-				a.valuationDate
-					? `bewertet ${f.date(a.valuationDate, "short")}`
-					: "ohne Bewertung",
-				a.acquisitionCostMinor !== null
-					? `Kauf ${f.money(a.acquisitionCostMinor, a.currency)}`
-					: null,
-				pa === null ? null : `${f.percent(pa)} p. a.`,
-			]
-				.filter(Boolean)
-				.join(" · ")}
+			meta={
+				<span className="flex flex-wrap gap-x-3 gap-y-1">
+					<span>
+						{ASSET_CATEGORY_LABELS[a.category] ?? "—"}
+						{a.currency !== baseCurrency ? ` (${a.currency})` : ""}
+					</span>
+					<span>
+						{a.valuationDate
+							? `Bewertet am ${f.date(a.valuationDate, "short")}`
+							: "Ohne Bewertung"}
+					</span>
+					{a.acquisitionCostMinor !== null ? (
+						<span>
+							Kaufpreis{" "}
+							<span className="amount text-text-secondary">
+								{f.money(a.acquisitionCostMinor, a.currency)}
+							</span>
+						</span>
+					) : null}
+				</span>
+			}
 			badges={
 				a.linkedLiabilityName || !a.isActive ? (
 					<>
@@ -360,6 +368,9 @@ function AssetRowButton({
 							weight="medium"
 						/>
 						{pct === null ? null : ` ${f.percent(pct)}`}
+						{pa === null ? null : (
+							<span className="amount block">{f.percent(pa)} p. a.</span>
+						)}
 					</>
 				) : undefined
 			}

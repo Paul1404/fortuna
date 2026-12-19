@@ -505,59 +505,22 @@ export function OrderLogCard() {
 							key={order.id}
 							className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
 						>
-							<div className="min-w-0 flex-1">
-								<p className="text-sm">
+							<div className="min-w-0 flex-1 basis-64 wrap-anywhere">
+								<p className="text-sm font-medium">
 									{order.side === "buy" ? "Kauf" : "Verkauf"}{" "}
 									{order.instrumentName}
 								</p>
-								<p className="amount text-xs text-text-muted">
-									{order.isin} · {f.dateTime(order.createdAt)}
-									{order.errorCode && order.errorCode !== "SUBMISSION_UNKNOWN"
-										? ` · ${order.errorCode}`
-										: ""}
+								<p className="amount flex flex-wrap gap-x-3 text-xs text-text-muted">
+									<span>{order.isin}</span>
+									<span>{f.dateTime(order.createdAt)}</span>
+									{order.errorCode &&
+									order.errorCode !== "SUBMISSION_UNKNOWN" ? (
+										<span className="text-warning">{order.errorCode}</span>
+									) : null}
 								</p>
 								{order.sellReason ? (
 									<p className="mt-0.5 break-words text-xs text-text-secondary">
 										Warum jetzt: „{order.sellReason}“
-									</p>
-								) : null}
-								{order.status === "submitting" ? (
-									<div className="mt-1 space-y-1">
-										<p className="break-words text-xs text-text-secondary">
-											Scalable könnte die Order angenommen haben. Prüfen Sie
-											dort zuerst und gleichen Sie Ihre Feststellung hier ab. Es
-											wird nichts erneut gesendet.
-										</p>
-										<div className="flex flex-wrap gap-2">
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={resolveUnknown.isPending}
-												onClick={() => recordOwnerCheck(order.id, "found")}
-											>
-												Bei Scalable gefunden
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={resolveUnknown.isPending}
-												onClick={() => recordOwnerCheck(order.id, "not_found")}
-											>
-												Bei Scalable nicht gefunden
-											</Button>
-										</div>
-									</div>
-								) : order.status === "owner_asserted_submitted" ? (
-									<p className="mt-0.5 break-words text-xs text-text-secondary">
-										Sie haben die Order bei Scalable gefunden. Fortuna hat den
-										Brokerstatus nicht unabhängig geprüft.
-									</p>
-								) : order.status === "owner_asserted_not_submitted" ? (
-									<p className="mt-0.5 break-words text-xs text-text-secondary">
-										Sie haben die Order bei Scalable nicht gefunden. Fortuna hat
-										sie nicht erneut abgesendet.
 									</p>
 								) : null}
 							</div>
@@ -572,6 +535,7 @@ export function OrderLogCard() {
 								</span>
 							) : null}
 							<Badge
+								className="max-w-full whitespace-normal"
 								variant={
 									order.status === "submitted"
 										? "positive"
@@ -582,6 +546,45 @@ export function OrderLogCard() {
 							>
 								{STATUS_LABELS[order.status] ?? "—"}
 							</Badge>
+							{order.status === "submitting" ? (
+								<div className="mt-2 w-full min-w-0 space-y-2 border-l-2 border-warning bg-warning-bg p-3 [&_button]:h-auto [&_button]:min-h-7 [&_button]:max-w-full [&_button]:py-1 [&_button]:whitespace-normal">
+									<p className="break-words text-xs text-text-secondary">
+										Scalable könnte die Order angenommen haben. Prüfen Sie dort
+										zuerst und gleichen Sie Ihre Feststellung hier ab. Es wird
+										nichts erneut gesendet.
+									</p>
+									<div className="flex flex-wrap gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={resolveUnknown.isPending}
+											onClick={() => recordOwnerCheck(order.id, "found")}
+										>
+											Bei Scalable gefunden
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={resolveUnknown.isPending}
+											onClick={() => recordOwnerCheck(order.id, "not_found")}
+										>
+											Bei Scalable nicht gefunden
+										</Button>
+									</div>
+								</div>
+							) : order.status === "owner_asserted_submitted" ? (
+								<p className="mt-0.5 w-full break-words text-xs text-text-secondary">
+									Sie haben die Order bei Scalable gefunden. Fortuna hat den
+									Brokerstatus nicht unabhängig geprüft.
+								</p>
+							) : order.status === "owner_asserted_not_submitted" ? (
+								<p className="mt-0.5 w-full break-words text-xs text-text-secondary">
+									Sie haben die Order bei Scalable nicht gefunden. Fortuna hat
+									sie nicht erneut abgesendet.
+								</p>
+							) : null}
 						</li>
 					))}
 				</ul>

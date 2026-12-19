@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { BookmarkPlus } from "lucide-react";
+import { ArrowUpRight, BookmarkPlus, CircleAlert, History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BarList } from "@/components/charts/bar-list";
@@ -270,8 +270,11 @@ function WealthPage() {
 						/>
 					}
 					detail={
-						<Link to="/assets" className="text-brand hover:underline">
-							Sachwerte öffnen
+						<Link
+							to="/assets"
+							className="inline-flex items-center gap-1 text-brand hover:underline pointer-coarse:min-h-11"
+						>
+							Sachwerte öffnen <ArrowUpRight aria-hidden className="size-3.5" />
 						</Link>
 					}
 				/>
@@ -284,7 +287,15 @@ function WealthPage() {
 							animate
 						/>
 					}
-					detail={<span className="text-text-muted">noch einzuziehen</span>}
+					detail={
+						<Link
+							to="/debts"
+							className="inline-flex items-center gap-1 text-brand hover:underline pointer-coarse:min-h-11"
+						>
+							Forderungen öffnen{" "}
+							<ArrowUpRight aria-hidden className="size-3.5" />
+						</Link>
+					}
 				/>
 			</div>
 
@@ -343,25 +354,32 @@ function WealthPage() {
 									</p>
 								</div>
 								{source.unvaluedHoldings > 0 ? (
-									<p className="text-warning sm:col-span-4">
+									<p className="flex items-start gap-2 text-warning sm:col-span-4">
+										<CircleAlert aria-hidden className="size-4 shrink-0" />
 										{source.unvaluedHoldings} Positionen ohne bewertbaren
 										Betrag.
 									</p>
 								) : null}
 								{source.unallocatedMinor !== 0 ? (
-									<p className="text-text-muted sm:col-span-4">
-										Differenz zur Anbieter-Depotbewertung:{" "}
-										{f.money(source.unallocatedMinor, nw.baseCurrency)}. Der
-										gemeldete Depotwert zählt.
+									<p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l-2 border-border-strong pl-3 text-text-secondary sm:col-span-4">
+										<span>Differenz zur Anbieter-Depotbewertung</span>
+										<Money
+											amountMinor={source.unallocatedMinor}
+											currency={nw.baseCurrency}
+										/>
+										<span className="text-text-muted">
+											Der gemeldete Depotwert zählt.
+										</span>
 									</p>
 								) : null}
 								<Link
 									to="/depots/$id"
 									params={{ id: source.accountId }}
 									search={{ page: 1 }}
-									className="text-link text-sm underline sm:col-span-4"
+									className="inline-flex w-fit items-center gap-1 text-sm text-brand hover:underline sm:col-span-4 pointer-coarse:min-h-11"
 								>
-									Positionen ansehen
+									Positionen ansehen{" "}
+									<ArrowUpRight aria-hidden className="size-4" />
 								</Link>
 							</div>
 						))}
@@ -507,14 +525,16 @@ function HistoryCard({
 					</p>
 				)}
 				{recap.providerHistoryGap ? (
-					<p className="text-xs text-text-muted">
+					<p className="flex items-start gap-2 text-xs leading-relaxed text-text-secondary">
+						<History aria-hidden className="mt-0.5 size-4 shrink-0" />
 						Der Verlauf enthält keine abgerufenen Depotbestände oder
 						Depotguthaben, weil frühere Werte fehlen. Manuell geführte Konten
 						zählen mit.
 					</p>
 				) : null}
 				{recap.unconverted.length ? (
-					<p className="text-xs text-warning">
+					<p className="flex items-start gap-2 rounded-control bg-warning-bg p-3 text-xs leading-relaxed text-warning">
+						<CircleAlert aria-hidden className="size-4 shrink-0" />
 						Bei fehlendem Wechselkurs bleiben Beträge in{" "}
 						{recap.unconverted.join(", ")} am jeweiligen Stichtag
 						unberücksichtigt.

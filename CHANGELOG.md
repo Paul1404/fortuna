@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.75.0 - 2026-12-19
+
+- Auf dem Dashboard und unter Anlegen zeigt ein Ring, wie viel Ihrer Reserve gedeckt ist. Daneben sehen Sie das verfügbare Guthaben, das Ziel und gegebenenfalls den Fehlbetrag. Die Berechnung lässt sich aufklappen.
+- Im Monatsrückblick können Sie Einnahmen und Ausgaben direkt vergleichen. Die Prognose hebt den tiefsten erwarteten Kontostand mit Datum hervor und erklärt in der Legende, welche Zahlungen einfließen.
+- Unter Anlegen sehen Sie den aktuellen und den angestrebten Anteil jeder Anlageklasse nebeneinander. Ist der Ausgang einer Order unklar, stehen die Schritte zur Prüfung direkt bei der Order.
+- Konten sind am Symbol erkennbar. Bei Sachwerten steht die jährliche Wertentwicklung neben dem Betrag. Schulden, Monatsraten und Schuldenquote sind getrennt ausgewiesen.
+- Beim Zuordnen sehen Sie, wie viele Buchungen ausgewählt sind. Bei unvollständigen Verträgen erkennen Sie, welche Angaben sich aus Buchungen übernehmen lassen. Ohne Bankverbindung gelangen Sie direkt zur Einrichtung oder zum CSV-Import.
+
 ## 0.74.0 - 2026-12-19
 
 - Auf dem Dashboard zeigt die Breite der Bänder, wie viel jedes Konto und jeder Sachwert zum Gesamtvermögen beiträgt. Über die Gruppen öffnen Sie alle Positionen mit ihren Beträgen und Hinweisen.

@@ -72,6 +72,38 @@ function CashflowPage() {
 		orpc.cashflow.forecast.queryOptions({ input: { horizonDays: horizon } }),
 	);
 	const f = useFormat();
+	const forecastSeries = [
+		{
+			key: "sched",
+			dashed: false,
+			label: "Nur Vormerkungen",
+			points: forecast.points.map((p) => ({
+				x: p.date,
+				y: p.scheduledOnlyMinor,
+			})),
+			color: "var(--fortuna-chart-1)",
+		},
+		{
+			key: "rec",
+			label: "Plus wiederkehrende Zahlungen",
+			points: forecast.points.map((p) => ({
+				x: p.date,
+				y: p.withRecurringMinor,
+			})),
+			color: "var(--fortuna-chart-3)",
+			dashed: true,
+		},
+		{
+			key: "proj",
+			label: "Plus unregelmäßige Ausgaben",
+			points: forecast.points.map((p) => ({
+				x: p.date,
+				y: p.projectedMinor,
+			})),
+			color: "var(--fortuna-accent)",
+			dashed: true,
+		},
+	];
 	const groups = report.months.map((m) => ({
 		x: m.month,
 		label: monthLabel(m.month, f.locale).replace(" 20", " '"),
@@ -528,44 +560,31 @@ function CashflowPage() {
 							</p>
 						) : null}
 					</div>
-					<p className="text-xs text-text-secondary">
-						Die durchgezogene Linie zeigt nur Vormerkungen. Die gestrichelten
-						Linien ergänzen erst wiederkehrende Zahlungen und dann unregelmäßige
-						Ausgaben. Die Fläche zeigt die mögliche Spanne.
-					</p>
+					<ul
+						aria-label="Legende der Prognose"
+						className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-3 text-xs text-text-secondary"
+					>
+						{forecastSeries.map((line) => (
+							<li key={line.key} className="flex items-center gap-2">
+								<span
+									aria-hidden="true"
+									className="w-6 shrink-0 border-t-2"
+									style={{
+										borderColor: line.color,
+										borderStyle: line.dashed ? "dashed" : "solid",
+									}}
+								/>
+								{line.label}
+							</li>
+						))}
+						<li className="flex items-center gap-2">
+							<span aria-hidden="true" className="h-3 w-6 bg-accent/12" />
+							Mögliche Spanne
+						</li>
+					</ul>
 					<LineChart
 						ariaLabel="Zahlungsflussprognose"
-						series={[
-							{
-								key: "sched",
-								label: "Nur geplant",
-								points: forecast.points.map((p) => ({
-									x: p.date,
-									y: p.scheduledOnlyMinor,
-								})),
-								color: "var(--fortuna-chart-1)",
-							},
-							{
-								key: "rec",
-								label: "Mit wiederkehrenden Zahlungen",
-								points: forecast.points.map((p) => ({
-									x: p.date,
-									y: p.withRecurringMinor,
-								})),
-								color: "var(--fortuna-chart-3)",
-								dashed: true,
-							},
-							{
-								key: "proj",
-								label: "Prognose",
-								points: forecast.points.map((p) => ({
-									x: p.date,
-									y: p.projectedMinor,
-								})),
-								color: "var(--fortuna-accent)",
-								dashed: true,
-							},
-						]}
+						series={forecastSeries}
 						band={forecast.points.map((p) => ({
 							x: p.date,
 							low: p.lowMinor,
@@ -574,17 +593,23 @@ function CashflowPage() {
 						height={260}
 					/>
 					{forecast.lowestPoint ? (
-						<p className="text-xs text-text-secondary">
-							Niedrigster prognostizierter Kontostand{" "}
+						<div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface-sunken px-3 py-2">
+							<div className="flex flex-wrap items-baseline gap-x-2">
+								<span className="text-sm font-medium">
+									Tiefster prognostizierter Stand
+								</span>
+								<span className="text-xs text-text-secondary">
+									{f.date(forecast.lowestPoint.date)}
+								</span>
+							</div>
 							<Money
 								amountMinor={forecast.lowestPoint.projectedMinor}
-								className="text-xs"
-							/>{" "}
-							am {f.date(forecast.lowestPoint.date)}.
-						</p>
+								className="ml-auto text-base font-semibold"
+							/>
+						</div>
 					) : null}
 					<details>
-						<summary className="cursor-pointer text-xs font-medium text-text-secondary pointer-coarse:min-h-11">
+						<summary className="cursor-pointer py-2 text-sm font-medium text-brand hover:underline pointer-coarse:min-h-11">
 							Anstehende Zahlungen im Zeitraum ({forecast.events.length})
 						</summary>
 						<ul className="mt-2 max-h-72 divide-y divide-border overflow-y-auto text-xs">

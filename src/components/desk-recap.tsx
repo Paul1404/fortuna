@@ -4,19 +4,66 @@ import { ArrowRight, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import type { MonthlyRecap } from "@/domain/monthly-recap";
+import { Money } from "@/lib/format";
 import { reportError } from "@/lib/forms";
 import { orpc } from "@/lib/orpc";
 
 /** The three sentences, as Hr. Körner wrote them. */
 export function RecapSentences({ recap }: { recap: MonthlyRecap }) {
+	const { incomeMinor, expenseMinor, netMinor } = recap.numbers;
+	const scale = Math.max(incomeMinor, expenseMinor, 1);
 	return (
-		<ol className="space-y-1.5 text-sm leading-relaxed text-text">
-			{recap.sentences.map((sentence) => (
-				<li key={sentence} className="break-words">
-					{sentence}
-				</li>
-			))}
-		</ol>
+		<div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+			{recap.enoughData && (
+				<dl className="min-w-0 flex-1 basis-64 space-y-3 text-sm">
+					{[
+						{ label: "Einnahmen", amount: incomeMinor, color: "bg-brand" },
+						{
+							label: "Ausgaben",
+							amount: expenseMinor,
+							color: "bg-text-secondary",
+						},
+					].map(({ label, amount, color }) => (
+						<div
+							key={label}
+							className="flex flex-wrap justify-between gap-x-2 gap-y-1"
+						>
+							<dt className="text-text-secondary">{label}</dt>
+							<dd>
+								<Money amountMinor={amount} />
+							</dd>
+							<dd
+								aria-hidden
+								className="h-1.5 w-full overflow-hidden rounded-sm bg-surface-sunken"
+							>
+								<div
+									className={`${color} h-full`}
+									style={{ width: `${(100 * amount) / scale}%` }}
+								/>
+							</dd>
+						</div>
+					))}
+					<div className="flex flex-wrap items-baseline justify-between gap-x-2">
+						<dt>{netMinor < 0 ? "Defizit" : "Überschuss"}</dt>
+						<dd>
+							<Money
+								amountMinor={netMinor}
+								signed
+								tone="auto"
+								className="text-lg"
+							/>
+						</dd>
+					</div>
+				</dl>
+			)}
+			<ol className="min-w-0 flex-[2_1_26rem] divide-y divide-border text-sm leading-relaxed text-text">
+				{recap.sentences.map((sentence) => (
+					<li key={sentence} className="break-words py-2 first:pt-0 last:pb-0">
+						{sentence}
+					</li>
+				))}
+			</ol>
+		</div>
 	);
 }
 

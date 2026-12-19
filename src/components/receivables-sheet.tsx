@@ -151,12 +151,22 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 		<div className="space-y-5">
 			<SheetBar
 				subtitle={
-					<span>
-						{open.length}{" "}
-						{open.length === 1 ? "offene Forderung" : "offene Forderungen"}
-						{expectedMonthly > 0
-							? `, davon ${f.money(expectedMonthly)} monatlich erwartet`
-							: ""}
+					<span className="flex flex-wrap gap-x-6 gap-y-3 text-xs">
+						<span>
+							Offene Forderungen
+							<span className="amount block text-base font-semibold text-text">
+								{open.length}
+							</span>
+						</span>
+						{expectedMonthly > 0 ? (
+							<span>
+								Monatlich erwartet
+								<Money
+									className="block text-base"
+									amountMinor={expectedMonthly}
+								/>
+							</span>
+						) : null}
 					</span>
 				}
 				actions={

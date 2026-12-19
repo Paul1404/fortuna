@@ -573,9 +573,23 @@ function ReviewBody({
 			{/* Sticky, so confirming everything never means scrolling past
 			    every merchant first. */}
 			<div className="sticky -bottom-5 z-10 -mx-5 -mb-5 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-5 py-3 max-sm:-bottom-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:px-4 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-				<p className="text-xs text-text-secondary max-sm:w-full">
-					{total === 0 ? "Keine Auswahl" : "Nur die Auswahl wird gespeichert."}
-				</p>
+				<div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
+					<span className="text-xs text-text-secondary">
+						<strong className="font-semibold tabular-nums text-text">
+							{total} von {allRows.length}
+						</strong>{" "}
+						ausgewählt
+					</span>
+					<span
+						aria-hidden="true"
+						className="h-1.5 max-w-32 flex-1 overflow-hidden rounded-full bg-surface-sunken"
+					>
+						<span
+							className="block h-full bg-brand"
+							style={{ width: `${(100 * total) / allRows.length}%` }}
+						/>
+					</span>
+				</div>
 				<div className="flex gap-2 max-sm:w-full">
 					<Button variant="outline" className="max-sm:h-11" onClick={onDone}>
 						Schließen

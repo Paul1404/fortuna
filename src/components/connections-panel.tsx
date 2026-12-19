@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
 	Building2,
+	FileSpreadsheet,
 	KeyRound,
 	Link2,
 	Plus,
@@ -364,6 +365,24 @@ export function ConnectionsPanel({
 				{connections.length === 0 ? (
 					<EmptyState
 						title="Noch keine Bank verbunden"
+						action={
+							!enableBankingCredential.configured ? (
+								<div className="flex flex-wrap justify-center gap-2">
+									<Button asChild size="sm" variant="outline">
+										<a href="#bankzugang">
+											<KeyRound />
+											Schlüssel hinterlegen
+										</a>
+									</Button>
+									<Button asChild size="sm" variant="ghost">
+										<a href="#csv">
+											<FileSpreadsheet />
+											CSV importieren
+										</a>
+									</Button>
+								</div>
+							) : null
+						}
 						description={
 							enableBankingCredential.configured
 								? "Nach der Freigabe ruft Fortuna Kontostände und Buchungen ab."
@@ -587,14 +606,20 @@ export function ConnectionsPanel({
 					}
 				/>
 				<CardBody className="space-y-3 text-sm">
-					<p className="text-text-secondary">
-						Bei Scalable im Web unter Profil und Sicherheit „Agentic Investing“
-						aktivieren, dann per Gerätecode verbinden. Die Freigabe umfasst auch
-						den Handel. Fortuna speichert Zugang und Signierschlüssel
-						verschlüsselt und liest mit dieser Anmeldung nur Depot, Guthaben und
-						Transaktionen. Jede Order erfordert eine separate Handelsfreigabe
-						und Ihre Bestätigung.
+					<p>
+						Aktivieren Sie im Web unter „Profil und Sicherheit“ die Option
+						„Agentic Investing“. Verbinden Sie das Depot anschließend per
+						Gerätecode.
 					</p>
+					<div className="border-l-2 border-brand/40 pl-3 text-xs text-text-secondary">
+						<p className="mb-1 font-medium text-text">
+							Die Freigabe bei Scalable umfasst auch den Handel.
+						</p>
+						Fortuna speichert Zugang und Signierschlüssel verschlüsselt und
+						liest mit dieser Anmeldung nur Depot, Guthaben und Transaktionen.
+						Jede Order erfordert eine separate Handelsfreigabe und Ihre
+						Bestätigung.
+					</div>
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -968,7 +993,7 @@ export function ConnectionsPanel({
 					</div>
 				</CardBody>
 			</Card>
-			<Card>
+			<Card id="bankzugang" className="scroll-mt-24">
 				<CardHeader
 					title="Enable Banking"
 					subtitle="Anwendungs-ID und privater RSA-Schlüssel für den Bankabgleich"
