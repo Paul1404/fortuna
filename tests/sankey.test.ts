@@ -22,7 +22,7 @@ describe("Sankey labels", () => {
 it("keeps labels for small holdings and separates them from their neighbours", () => {
 	const leaves = [1000000, 1, 1, 1].map((amountMinor, index) => ({
 		key: String(index),
-		label: "Position " + index,
+		label: `Position ${index}`,
 		group: "cash",
 		amountMinor,
 	}));
