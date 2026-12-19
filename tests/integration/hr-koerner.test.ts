@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, todayIso } from "@/domain/dates";
 import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
-import { financialObservations } from "@/server/db/schema";
+import { financialObservations, financialReviewRuns } from "@/server/db/schema";
 import { createAccount } from "@/server/services/accounts";
 import { createContract } from "@/server/services/contracts";
 import {
@@ -265,6 +265,24 @@ d("Hr. Körner persistence against PostgreSQL", () => {
 				),
 			);
 			expect(results.filter(Boolean)).toHaveLength(1);
+			const now = new Date();
+			const where = eq(financialReviewRuns.userId, freshUser);
+			await db
+				.update(financialReviewRuns)
+				.set({ lastAttemptedAt: now, lastErrorClass: "Error" })
+				.where(where);
+			expect(
+				await claimReviewRun(freshUser, false, new Date(+now + 4 * 60000)),
+			).toBe(false);
+			const retry = new Date(+now + 5 * 60000);
+			expect(await claimReviewRun(freshUser, false, retry)).toBe(true);
+			await db
+				.update(financialReviewRuns)
+				.set({ lastSucceededAt: retry, lastErrorClass: null })
+				.where(where);
+			expect(
+				await claimReviewRun(freshUser, false, new Date(+retry + 5 * 60000)),
+			).toBe(false);
 		} finally {
 			await db.delete(user).where(eq(user.id, freshUser));
 		}

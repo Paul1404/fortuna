@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.70.1 - 2026-12-19
+
+- Nach einem vorübergehenden Fehler beim Bestandsabruf versucht Fortuna den Remise-Abgleich erneut. Bei einer abgelehnten Freigabe bleibt eine neue Anmeldung erforderlich.
+- Hr. Körner kann eine fehlgeschlagene Finanzprüfung nach fünf Minuten wiederholen. Die Salden für Woche und Vormonat werden auch dann berechnet, wenn der Vermögensverlauf nicht verfügbar ist.
+- Wenn sich die Anmeldung während einer Hintergrundanfrage erneuert, bleibt sie auch nach einem Serverwechsel erhalten.
+
 ## 0.70.0 - 2026-12-19
 
 - Hr. Körner kann bei eindeutigen Buchungen fehlende Kategorien anlegen. Sie können die Zuordnung wie bisher rückgängig machen.

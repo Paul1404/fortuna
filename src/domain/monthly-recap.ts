@@ -129,13 +129,23 @@ export function monthCovered(
 	return firstBookingDate <= latestStart;
 }
 
+export function recapHasEnoughData(
+	month: string,
+	firstBookingDate: string | null,
+	count: number,
+) {
+	return monthCovered(month, firstBookingDate) && count >= RECAP_MIN_BOOKINGS;
+}
+
 export function composeMonthlyRecap(input: RecapInput): MonthlyRecap {
 	const monthName = germanMonthName(input.month);
 	const previousName = germanMonthName(previousMonth(input.month));
 	const { current, currency } = input;
-	const enoughData =
-		monthCovered(input.month, input.firstBookingDate) &&
-		current.transactionCount >= RECAP_MIN_BOOKINGS;
+	const enoughData = recapHasEnoughData(
+		input.month,
+		input.firstBookingDate,
+		current.transactionCount,
+	);
 	const savingsRateBps =
 		current.incomeMinor > 0
 			? Math.round((current.netMinor * 10_000) / current.incomeMinor)

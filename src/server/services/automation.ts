@@ -1,5 +1,6 @@
 import { and, eq, lte, sql } from "drizzle-orm";
 import { todayIso } from "@/domain/dates";
+import { recapHasEnoughData } from "@/domain/monthly-recap";
 import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
 import {
@@ -12,16 +13,19 @@ import { fileAutomatically } from "./automatic-categorisation";
 import { syncDueConnections } from "./connections";
 import { fileCertain } from "./desk";
 import { exchangeHistory } from "./ecb";
-import { getFinancialProfile, reviewDue, weeklyReport } from "./hr-koerner";
+import {
+	getFinancialProfile,
+	reviewDue,
+	weeklyCashflowReport,
+} from "./hr-koerner";
 import { getKatasterSummary } from "./kataster";
-import { lastFullMonth, monthlyRecap } from "./monthly-recap";
+import { lastFullMonth, recapCashflow } from "./monthly-recap";
 import { runRecurringDetection } from "./recurring";
 import { syncRemiseConnection } from "./remise";
 import {
 	scalableMarketPulse,
 	syncScalableHostedConnection,
 } from "./scalable-hosted";
-import { getSettings } from "./settings";
 
 const minute = 60000;
 type Report = typeof jobs.$inferSelect.report;
@@ -228,11 +232,12 @@ export async function runAutomation(userId: string) {
 			run: async () => {
 				if (!(await getFinancialProfile(userId)).weeklyReportEnabled)
 					return null;
-				const report = await weeklyReport(userId);
+				const today = todayIso();
+				const report = await weeklyCashflowReport(userId, today);
 				return {
-					period: report.asOf,
+					period: today,
 					currency: report.baseCurrency,
-					netMinor: report.weeklyNetMinor,
+					netMinor: report.totals.netMinor,
 				};
 			},
 		},
@@ -240,12 +245,17 @@ export async function runAutomation(userId: string) {
 			task: "month",
 			minutes: 360,
 			run: async () => {
-				const report = await monthlyRecap(userId, lastFullMonth(todayIso()));
-				if (report.enoughData)
+				const month = lastFullMonth(todayIso());
+				const { cashflow, firstBooking } = await recapCashflow(userId, month);
+				const figures = cashflow.months[0];
+				if (
+					figures &&
+					recapHasEnoughData(month, firstBooking, figures.transactionCount)
+				)
 					return {
-						period: report.month,
-						currency: (await getSettings(userId)).baseCurrency,
-						netMinor: report.numbers.netMinor,
+						period: month,
+						currency: cashflow.baseCurrency,
+						netMinor: figures.netMinor,
 					};
 				return null;
 			},

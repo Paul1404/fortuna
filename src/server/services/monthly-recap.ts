@@ -28,6 +28,23 @@ export function lastFullMonth(today: string): string {
 	return addMonths(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
 }
 
+export async function recapCashflow(userId: string, month: string) {
+	const from = `${month}-01`;
+	const to = endOfMonth(from);
+	const [cashflow, firstBooking] = await Promise.all([
+		// One month, and with it the month before as `previous`.
+		cashflowReport(userId, { from, to, months: 1 }),
+		db
+			.select({ first: min(transactions.bookingDate) })
+			.from(transactions)
+			.where(
+				and(eq(transactions.userId, userId), eq(transactions.status, "booked")),
+			)
+			.then((rows) => rows[0]?.first ?? null),
+	]);
+	return { cashflow, firstBooking };
+}
+
 /** The recap of one full month. Throws for the running month or later. */
 export async function monthlyRecap(
 	userId: string,
@@ -41,20 +58,9 @@ export async function monthlyRecap(
 	const from = `${month}-01`;
 	const to = endOfMonth(from);
 	const before = previousMonth(month);
-	const [cashflow, firstBooking, observations, start, end, now] =
+	const [{ cashflow, firstBooking }, observations, start, end, now] =
 		await Promise.all([
-			// One month, and with it the month before as `previous`.
-			cashflowReport(userId, { from, to, months: 1 }),
-			db
-				.select({ first: min(transactions.bookingDate) })
-				.from(transactions)
-				.where(
-					and(
-						eq(transactions.userId, userId),
-						eq(transactions.status, "booked"),
-					),
-				)
-				.then((rows) => rows[0]?.first ?? null),
+			recapCashflow(userId, month),
 			db
 				.select({
 					title: financialObservations.title,

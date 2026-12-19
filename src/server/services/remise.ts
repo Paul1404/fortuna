@@ -309,6 +309,10 @@ function currentSession(connection: ExternalConnection) {
 	);
 }
 
+class RefreshRejected extends Error {
+	readonly status = 400;
+}
+
 async function refreshToken(
 	connection: ExternalConnection,
 	current: TokenSecret,
@@ -325,6 +329,17 @@ async function refreshToken(
 		}),
 		signal: AbortSignal.timeout(15_000),
 	});
+	// Only a token response can reject the refresh grant. Inventory HTTP
+	// errors say nothing about the validity of the stored credentials.
+	if (response.status === 400) {
+		const payload: unknown = await response.json().catch(() => null);
+		const code =
+			payload && typeof payload === "object" && "error" in payload
+				? payload.error
+				: null;
+		if (code !== "temporarily_unavailable" && code !== "server_error")
+			throw new RefreshRejected();
+	}
 	const next = tokenSecret(
 		await jsonResponse(response, "Remise-Zugriff konnte nicht erneuert werden"),
 		current,
@@ -633,9 +648,11 @@ async function readRemise(userId: string) {
 		await db
 			.update(externalConnections)
 			.set({
-				status: [400, 401, 403].includes(providerHttpStatus(error) ?? 0)
-					? "expired"
-					: "error",
+				status:
+					error instanceof RefreshRejected ||
+					[401, 403].includes(providerHttpStatus(error) ?? 0)
+						? "expired"
+						: "error",
 				lastError: message.slice(0, 200),
 			})
 			.where(currentSession(connection));

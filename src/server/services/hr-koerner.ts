@@ -462,6 +462,13 @@ export async function claimReviewRun(
 				: {
 						setWhere: or(
 							isNull(financialReviewRuns.lastAttemptedAt),
+							and(
+								isNotNull(financialReviewRuns.lastErrorClass),
+								lte(
+									financialReviewRuns.lastAttemptedAt,
+									new Date(now.getTime() - 5 * 60_000),
+								),
+							),
 							lte(
 								financialReviewRuns.lastAttemptedAt,
 								new Date(now.getTime() - 6 * 60 * 60 * 1000),
@@ -589,7 +596,12 @@ async function performReview(userId: string, force: boolean) {
 		await db
 			.update(financialReviewRuns)
 			.set({ lastSucceededAt: now, lastErrorClass: null })
-			.where(eq(financialReviewRuns.userId, userId));
+			.where(
+				and(
+					eq(financialReviewRuns.userId, userId),
+					eq(financialReviewRuns.lastAttemptedAt, now),
+				),
+			);
 		return { attempted: true, created };
 	} catch (error) {
 		await db
@@ -598,9 +610,22 @@ async function performReview(userId: string, force: boolean) {
 				lastErrorClass:
 					error instanceof Error ? error.name.slice(0, 80) : "UnknownError",
 			})
-			.where(eq(financialReviewRuns.userId, userId));
+			.where(
+				and(
+					eq(financialReviewRuns.userId, userId),
+					eq(financialReviewRuns.lastAttemptedAt, now),
+				),
+			);
 		throw error;
 	}
+}
+
+export function weeklyCashflowReport(userId: string, today: string) {
+	return cashflowReport(userId, {
+		from: addDays(today, -6),
+		to: today,
+		months: 1,
+	});
 }
 
 export async function weeklyReport(userId: string) {
@@ -611,11 +636,7 @@ export async function weeklyReport(userId: string) {
 			currentNetWorth(userId),
 			netWorthAt(userId, addDays(today, -7)),
 			cashflowReport(userId, { months: 3 }),
-			cashflowReport(userId, {
-				from: addDays(today, -6),
-				to: today,
-				months: 1,
-			}),
+			weeklyCashflowReport(userId, today),
 			listObservations(userId),
 		]);
 	const active = observations.filter((row) => row.status === "open");
