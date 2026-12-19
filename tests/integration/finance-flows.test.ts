@@ -1267,7 +1267,7 @@ d("financial flows against PostgreSQL", () => {
 			],
 			{ importSource: "test" },
 		);
-		expect(booked).toMatchObject({ inserted: [], duplicates: 1 });
+		expect(booked).toMatchObject({ inserted: [], duplicates: 1, promoted: 1 });
 		const row = await db.query.transactions.findFirst({
 			where: eq(transactions.id, held.inserted[0]),
 		});

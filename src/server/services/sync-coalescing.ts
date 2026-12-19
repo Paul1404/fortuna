@@ -77,6 +77,22 @@ function key(userId: string, connectionId: string) {
 	return `${userId}:${connectionId}`;
 }
 
+// Check after selecting filing candidates. A sync starting later cannot add
+// a new candidate to that selection. Never contend with the bank lock itself.
+export async function bankSyncInProgress(userId: string) {
+	const result = await db.execute(sql`
+		SELECT 1 FROM pg_locks l
+		JOIN (
+			SELECT hashtextextended('fortuna:bank-sync:' || user_id || ':' || id, 0) AS key
+			FROM ${bankConnections} WHERE user_id = ${userId}
+		) c ON l.classid::bigint = ((c.key >> 32) & 4294967295)
+			AND l.objid::bigint = (c.key & 4294967295)
+		WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+			AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		LIMIT 1`);
+	return result.rows.length > 0;
+}
+
 export function isSyncing(userId: string, connectionId: string): boolean {
 	return activeSyncs.has(key(userId, connectionId));
 }

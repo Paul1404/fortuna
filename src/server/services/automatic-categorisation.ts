@@ -8,6 +8,7 @@ import { categories, transactions as t } from "@/server/db/schema";
 import { categoryReview } from "./categorisation";
 import { automaticAccess, automaticTurn } from "./copilot";
 import { fileReviewed } from "./desk";
+import { bankSyncInProgress } from "./sync-coalescing";
 
 const batchSize = 20;
 const version = sql<string>`xmin::text`;
@@ -36,7 +37,7 @@ export async function fileAutomatically(userId: string) {
 		.where(ready)
 		.orderBy(desc(t.bookingDate), t.id)
 		.limit(batchSize);
-	if (!candidates.length) return [];
+	if (!candidates.length || (await bankSyncInProgress(userId))) return [];
 	const ids = candidates.map((r) => r.id);
 	const review = await categoryReview(userId, { ids });
 	const filed = await fileReviewed(userId, review);

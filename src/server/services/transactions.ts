@@ -193,6 +193,7 @@ export type IncomingTransaction = {
 
 export type InsertResult = {
 	inserted: string[];
+	promoted: number;
 	duplicates: number;
 	/** Bookings whose altered text this read restored from the bank. */
 	restored?: number;
@@ -595,7 +596,7 @@ export async function insertTransactions(
 		await detectAndLinkTransfers(userId, tx, addDays(earliest, -90));
 		await refreshRecurringOccurrences(userId, tx);
 	}
-	return { inserted, duplicates, restored };
+	return { inserted, promoted, duplicates, restored };
 }
 
 export async function createTransaction(

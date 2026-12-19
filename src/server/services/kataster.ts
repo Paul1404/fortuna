@@ -160,10 +160,17 @@ export async function getKatasterSummary(userId: string) {
 	) as KatasterSecret;
 	try {
 		const summary = await loadSummary(baseUrl, secret.token);
-		await db
+		const [saved] = await db
 			.update(externalConnections)
 			.set({ status: "active", lastSyncAt: new Date(), lastError: null })
-			.where(eq(externalConnections.id, row.id));
+			.where(
+				and(
+					eq(externalConnections.id, row.id),
+					eq(externalConnections.encryptedSecret, row.encryptedSecret),
+				),
+			)
+			.returning({ id: externalConnections.id });
+		if (!saved) return { configured: false as const };
 		return { configured: true as const, baseUrl, ...summary };
 	} catch (error) {
 		const message =
@@ -173,7 +180,12 @@ export async function getKatasterSummary(userId: string) {
 		await db
 			.update(externalConnections)
 			.set({ status: "error", lastError: message.slice(0, 200) })
-			.where(eq(externalConnections.id, row.id));
+			.where(
+				and(
+					eq(externalConnections.id, row.id),
+					eq(externalConnections.encryptedSecret, row.encryptedSecret),
+				),
+			);
 		logger.warn("Kataster read failed", {
 			event: "kataster.read_failed",
 			errorClass: providerErrorClass(error),

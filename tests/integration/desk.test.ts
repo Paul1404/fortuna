@@ -13,11 +13,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays, todayIso } from "@/domain/dates";
 import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
-import { merchants, transactions } from "@/server/db/schema";
+import { bankConnections, merchants, transactions } from "@/server/db/schema";
 import { createAccount } from "@/server/services/accounts";
 import { createCategory } from "@/server/services/categories";
 import { deskToday, fileCertain, unfile } from "@/server/services/desk";
 import { currentNetWorth } from "@/server/services/net-worth";
+import { withBankConnectionLock } from "@/server/services/sync-coalescing";
 import {
 	insertTransactions,
 	updateTransaction,
@@ -117,6 +118,19 @@ d("Hr. Körner's desk", () => {
 	afterAll(async () => {
 		await db.delete(user).where(eq(user.id, userId));
 		await pool.end();
+	});
+
+	it("defers visible and deterministic filing while a bank read is still reconciling", async () => {
+		const [bank] = await db
+			.insert(bankConnections)
+			.values({ userId, provider: "enable-banking", institutionName: "Test" })
+			.returning();
+		await withBankConnectionLock(userId, bank.id, async () => {
+			expect(await fileAutomatically(userId)).toEqual([]);
+			expect((await fileCertain(userId)).transactionIds).toEqual([]);
+			expect(automaticTurn).not.toHaveBeenCalled();
+		});
+		await db.delete(bankConnections).where(eq(bankConnections.id, bank.id));
 	});
 
 	it("files what repeats the owner's own decisions, as auto", async () => {

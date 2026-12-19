@@ -43,6 +43,14 @@ describe("one bank sync per connection", () => {
 		expect(await callbackRead).toBe(result);
 	});
 
+	it("does not report success when the joined automatic check skipped the read", async () => {
+		const skipped = coalesceSync("u4", "c4", async () => null);
+		await expect(syncConnection("u4", "c4")).rejects.toMatchObject({
+			code: "CONFLICT",
+		});
+		expect(await skipped).toBeNull();
+	});
+
 	it("frees the connection when a sync fails", async () => {
 		await expect(
 			coalesceSync("u3", "c3", () => Promise.reject(new Error("boom"))),

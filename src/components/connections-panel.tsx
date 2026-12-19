@@ -26,6 +26,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useFilingNotice } from "@/lib/filing-notice";
 import { useFormat } from "@/lib/format";
 import { reportError, str, useInvalidateAll } from "@/lib/forms";
 import { orpc } from "@/lib/orpc";
@@ -114,6 +115,7 @@ export function ConnectionsPanel({
 	);
 	const f = useFormat();
 	const invalidate = useInvalidateAll();
+	const notifyFiled = useFilingNotice();
 	const [now, setNow] = useState(() => new Date());
 	useEffect(() => {
 		const interval = window.setInterval(() => setNow(new Date()), 30_000);
@@ -187,8 +189,14 @@ export function ConnectionsPanel({
 			onSuccess: async (r) => {
 				await invalidate();
 				toast.success(
-					`${r.imported} Transaktionen importiert, ${r.duplicates} Duplikate, ${r.accountsLinked} neue Konten`,
+					[
+						`${r.imported} Transaktionen importiert`,
+						...(r.promoted > 0 ? [`${r.promoted} Vormerkungen gebucht`] : []),
+						`${r.duplicates - r.promoted} Duplikate`,
+						`${r.accountsLinked} neue Konten`,
+					].join(", "),
 				);
+				notifyFiled(r.filed?.transactionIds);
 			},
 			onError: reportError,
 		}),

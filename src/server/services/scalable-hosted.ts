@@ -59,7 +59,7 @@ type HostedSecret = {
 };
 const runningSyncs = new Map<
 	string,
-	Promise<{ positions: number; imported: number; duplicates: number }>
+	Promise<{ positions: number; imported: number; duplicates: number } | null>
 >();
 type MarketPulseResult = {
 	status: "available" | "stale" | "unavailable" | "error";
@@ -484,10 +484,15 @@ export function classifyScalableSyncFailure(
 	};
 }
 
-export async function syncScalableHostedConnection(userId: string) {
+export async function syncScalableHostedConnection(
+	userId: string,
+	automatic = false,
+) {
 	const existing = runningSyncs.get(userId);
 	if (existing) return existing;
 	const run = withScalableReadSessionLock(userId, async (lock) => {
+		// A different replica may have finished while this request waited for the lock.
+		if (automatic && !scalableSyncDue(await connection(userId))) return null;
 		const claim = await claimScalableReadOperation(userId, lock);
 		if (!claim) throw new Error("Scalable ist nicht verbunden");
 		const row = await connection(userId);
@@ -602,25 +607,27 @@ export async function requestScalableHostedSync(userId: string) {
 	return { started: true };
 }
 
-export async function syncScalableHostedDue(userId: string) {
-	const row = await connection(userId);
+function scalableSyncDue(row: Awaited<ReturnType<typeof connection>>) {
 	if (
 		!row?.encryptedSecret ||
-		row.status === "pending" ||
-		row.status === "disconnected"
+		(row.status !== "active" && row.status !== "error")
 	)
-		return { attempted: false };
+		return false;
 	const now = Date.now();
 	if (row.lastSyncAt && now - row.lastSyncAt.getTime() < 15 * 60_000)
+		return false;
+	return (
+		row.status !== "error" ||
+		!row.lastAttemptedSyncAt ||
+		now - row.lastAttemptedSyncAt.getTime() >= 60 * 60_000
+	);
+}
+
+export async function syncScalableHostedDue(userId: string) {
+	if (!scalableSyncDue(await connection(userId)) || runningSyncs.has(userId))
 		return { attempted: false };
-	if (
-		row.status === "error" &&
-		row.lastAttemptedSyncAt &&
-		now - row.lastAttemptedSyncAt.getTime() < 60 * 60_000
-	)
-		return { attempted: false };
-	const requested = await requestScalableHostedSync(userId);
-	return { attempted: requested.started };
+	void syncScalableHostedConnection(userId, true).catch(() => undefined);
+	return { attempted: true };
 }
 
 export async function disconnectScalableHosted(userId: string) {

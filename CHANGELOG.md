@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.68.2 - 2026-12-19
+
+- Fortuna erkennt wiederkehrende Zahlungen schon beim ersten Bankabgleich und auch dann, wenn die Bank nur Vormerkungen endgültig bucht.
+- Nach einem manuellen Abgleich können Sie automatisch zugeordnete Kategorien direkt rückgängig machen. Eine abgelaufene Bankfreigabe meldet Fortuna nur einmal.
+- Ein wartender Depotabgleich berücksichtigt inzwischen erfolgte Abrufe und Wartezeiten. Verspätete Antworten von Remise und Kataster ändern den Status getrennter Verbindungen nicht mehr.
+
 ## 0.68.1 - 2026-12-19
 
 - Auf schmalen Bildschirmen bleiben Beträge, Tabellen und Formularaktionen lesbar. Die Suche und das Menü lassen sich auch mit der Tastatur bedienen.
