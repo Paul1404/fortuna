@@ -1,3 +1,4 @@
+import "@/components/dashboard-opening.css";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, MessageCircleMore } from "lucide-react";
@@ -64,7 +65,7 @@ function Desk() {
 		nw.totalLiabilitiesMinor > 0;
 
 	return (
-		<div className="space-y-4 sm:space-y-5">
+		<div className="dashboard-opening space-y-4 sm:space-y-5">
 			<h1 className="sr-only">Dashboard</h1>
 			{hasAnything ? (
 				<NetWorthHero data={dashboard} onAsk={() => setChatOpen(true)} />
@@ -112,43 +113,49 @@ function Desk() {
 			) : null}
 			<OfflineFilings />
 			<FiledNote />
-			<DeskSections today={today}>
-				{hasAnything && !dashboard.providerHistoryGap && history.length > 1 ? (
-					<Card>
-						<CardHeader
-							title="Nettovermögen"
-							subtitle={`Seit ${f.date(history[0].date, "month")}`}
-							action={
-								dashboard.change.monthMinor !== null ? (
-									<div className="text-xs text-text-muted">
-										1 Monat <Delta amountMinor={dashboard.change.monthMinor} />
-									</div>
-								) : null
-							}
-						/>
-						<CardBody className="px-2 pb-2">
-							<LineChart
-								ariaLabel="Verlauf des Nettovermögens"
-								zeroLine={false}
-								height={180}
-								xLabel={(date) => f.date(date, "month")}
-								series={[
-									{
-										key: "net",
-										label: "Nettovermögen",
-										area: true,
-										width: 1.5,
-										points: history.map((point) => ({
-											x: point.date,
-											y: point.netWorthMinor,
-										})),
-									},
-								]}
+			<div className="dashboard-details space-y-4 sm:space-y-5">
+				<DeskSections today={today}>
+					{hasAnything &&
+					!dashboard.providerHistoryGap &&
+					history.length > 1 ? (
+						<Card>
+							<CardHeader
+								title="Nettovermögen"
+								subtitle={`Seit ${f.date(history[0].date, "month")}`}
+								action={
+									dashboard.change.monthMinor !== null ? (
+										<div className="text-xs text-text-muted">
+											1 Monat{" "}
+											<Delta amountMinor={dashboard.change.monthMinor} />
+										</div>
+									) : null
+								}
 							/>
-						</CardBody>
-					</Card>
-				) : null}
-			</DeskSections>
+							<CardBody className="px-2 pb-2">
+								<LineChart
+									traceHistory
+									ariaLabel="Verlauf des Nettovermögens"
+									zeroLine={false}
+									height={180}
+									xLabel={(date) => f.date(date, "month")}
+									series={[
+										{
+											key: "net",
+											label: "Nettovermögen",
+											area: true,
+											width: 1.5,
+											points: history.map((point) => ({
+												x: point.date,
+												y: point.netWorthMinor,
+											})),
+										},
+									]}
+								/>
+							</CardBody>
+						</Card>
+					) : null}
+				</DeskSections>
+			</div>
 			{/* On a phone the conversation is a sheet opened from the hero's
 			    "Fragen": a chat box inside a long page scrolls against it, and
 			    at the end of the desk it was a long way down. */}

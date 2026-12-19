@@ -3,6 +3,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+	/* Let the server width give way to the measured axes before drawing. */
+	.history-trace {
+		animation: history-fill 240ms ease-out 210ms backwards;
+	}
+
 	@supports (offset-path: path("M0,0 L1,1")) {
 		.history-trace-line,
 		.history-trace-tip {

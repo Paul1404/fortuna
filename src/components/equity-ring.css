@@ -37,7 +37,7 @@
 
 @keyframes equity-focus {
 	from {
-		opacity: 0.3;
+		opacity: 0.82;
 		transform: translateY(6px) scale(0.94);
 	}
 }

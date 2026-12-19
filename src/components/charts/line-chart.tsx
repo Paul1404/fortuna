@@ -136,7 +136,7 @@ export function LineChart({
 				onPointerLeave={(event) => {
 					if (event.pointerType !== "touch") setHover(null);
 				}}
-				className="block"
+				className={cn("block", trace && "history-trace")}
 			>
 				<defs>
 					{series.map((s) => (

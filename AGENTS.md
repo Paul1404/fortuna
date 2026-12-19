@@ -1017,6 +1017,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   `animation-delay: 0s` makes every delayed step land at once, so the ring is
   simply drawn lit — the global reduced-motion rule collapses animations but
   must not hide content.
+- The Dashboard opening runs on mount. Keep the light stroke aligned with
+  the ring at (100, 12) in its 200-unit viewBox and match its arrival to
+  `START_S`. Keep `countUp={false}` on the hero amounts. Only the Dashboard
+  opts into `traceHistory`. Never key the entrance on a quote or query result.
 - Page changes crossfade through `defaultViewTransition` on the router. The
   rail and the phone header carry their own `view-transition-name`, so they
   hold still while the page beside them changes.

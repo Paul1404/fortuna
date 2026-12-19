@@ -38,7 +38,8 @@ function HeroBlooms() {
 				style={{
 					background:
 						"radial-gradient(circle, var(--fortuna-glow) 0%, transparent 65%)",
-					animation: "fortuna-drift 14s ease-in-out infinite",
+					animation:
+						"var(--hero-drift, fortuna-drift) 14s ease-in-out infinite",
 				}}
 			/>
 			<div
@@ -46,7 +47,8 @@ function HeroBlooms() {
 				style={{
 					background:
 						"radial-gradient(circle, var(--fortuna-glow-soft) 0%, transparent 70%)",
-					animation: "fortuna-drift 19s ease-in-out infinite reverse",
+					animation:
+						"var(--hero-drift, fortuna-drift) 19s ease-in-out infinite reverse",
 				}}
 			/>
 			<div
@@ -183,6 +185,7 @@ export function HeroRing({
 				// `backwards`, not `both`: a held final keyframe would override
 				// every opacity set later, and nothing on the ring would fade.
 				style={{
+					transformOrigin: "50% 6%",
 					animation:
 						"fortuna-ring-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards",
 				}}
