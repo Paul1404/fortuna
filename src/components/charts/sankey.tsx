@@ -49,7 +49,7 @@ export function Sankey({
 	groups,
 	netWorthMinor,
 	liabilitiesMinor,
-	height = 360,
+	height: minimumHeight = 360,
 	className,
 }: {
 	leaves: SankeyLeaf[];
@@ -64,68 +64,71 @@ export function Sankey({
 	const positive = leaves
 		.filter((l) => l.amountMinor > 0)
 		.sort(
-			(a, b) => a.group.localeCompare(b.group) || b.amountMinor - a.amountMinor,
+			(a, b) =>
+				groups.findIndex((g) => g.key === a.group) -
+					groups.findIndex((g) => g.key === b.group) ||
+				b.amountMinor - a.amountMinor,
 		);
 	if (positive.length === 0) return null;
 	const total = positive.reduce((s, l) => s + l.amountMinor, 0);
-	const gap = 10;
-	const canvasWidth = Math.max(width, 920);
-	const labelW = Math.min(265, Math.max(205, canvasWidth * 0.22));
+	const canvasWidth = Math.max(width, 780);
+	const labelW = Math.min(230, Math.max(175, canvasWidth * 0.2));
 	const colX = [labelW, canvasWidth / 2 - 5, canvasWidth - labelW];
 	const nodeW = 10;
-	const usable = height - 20;
-	const scale = (usable - gap * (positive.length - 1)) / total;
+	const linesFor = (name: string) =>
+		wrapSankeyLabel(name, Math.floor((labelW - 14) / 8));
+	const labelHeight = (name: string) => (linesFor(name).length + 1) * 12 + 8;
+	const height = Math.max(
+		minimumHeight,
+		100 + positive.reduce((sum, leaf) => sum + labelHeight(leaf.label), 0),
+	);
+	const scale = (height - 20 - 10 * positive.length) / total;
 	const groupIndex = new Map(groups.map((g, i) => [g.key, i]));
 
-	// Left column: leaves
-	let y = 10;
-	const leafNodes: (Node & { group: string })[] = positive.map((l) => {
-		const h = Math.max(1, l.amountMinor * scale);
-		const n = {
-			key: l.key,
-			label: l.label,
-			value: l.amountMinor,
-			y0: y,
-			y1: y + h,
-			color: sliceColor(groupIndex.get(l.group) ?? 0),
-			group: l.group,
+	// Reserve room for every label independently of ribbon thickness.
+	function layout<
+		T extends { key: string; label: string; value: number; color: string },
+	>(items: T[]) {
+		const slots = items.map((item) =>
+			Math.max(labelHeight(item.label), item.value * scale + 10),
+		);
+		const contentHeight = slots.reduce((sum, h) => sum + h, 0);
+		let y = 0;
+		return {
+			contentHeight,
+			nodes: items.map((item, index) => {
+				const mid = y + slots[index] / 2;
+				y += slots[index];
+				const half = (item.value * scale) / 2;
+				return { ...item, y0: mid - half, y1: mid + half };
+			}),
 		};
-		y += h + gap;
-		return n;
-	});
-	// Middle column: groups
-	y = 10;
-	const groupNodes: Node[] = groups
-		.map((g) => ({
-			g,
-			value: positive
-				.filter((l) => l.group === g.key)
-				.reduce((s, l) => s + l.amountMinor, 0),
-		}))
-		.filter((x) => x.value > 0)
-		.map(({ g, value }) => {
-			const h = value * scale;
-			const n = {
-				key: g.key,
-				label: g.label,
-				value,
-				y0: y,
-				y1: y + h,
-				color: sliceColor(groupIndex.get(g.key) ?? 0),
-			};
-			y += h + gap * 2;
-			return n;
-		});
-	// Right column: net worth + debts
+	}
+	const left = layout(
+		positive.map((l) => ({
+			...l,
+			value: l.amountMinor,
+			color: sliceColor(groupIndex.get(l.group) ?? 0),
+		})),
+	);
+	const middle = layout(
+		groups
+			.map((g, index) => ({
+				...g,
+				value: positive
+					.filter((l) => l.group === g.key)
+					.reduce((sum, l) => sum + l.amountMinor, 0),
+				color: sliceColor(index),
+			}))
+			.filter((g) => g.value > 0),
+	);
 	const debts = Math.max(0, liabilitiesMinor);
 	const nw = Math.max(0, netWorthMinor);
-	const rightNodes: Node[] = [
+	const right = layout([
 		{
 			key: "nw",
 			label: "Nettovermögen",
 			value: nw,
-			y0: 10,
-			y1: 10 + nw * scale,
 			color: "var(--fortuna-chart-1)",
 		},
 		...(debts > 0
@@ -134,13 +137,31 @@ export function Sankey({
 						key: "debt",
 						label: "Verbindlichkeiten",
 						value: debts,
-						y0: 10 + nw * scale + gap * 2,
-						y1: 10 + nw * scale + gap * 2 + debts * scale,
 						color: "var(--fortuna-negative)",
 					},
 				]
 			: []),
-	];
+	]);
+	const canvasHeight = Math.max(
+		height,
+		left.contentHeight,
+		middle.contentHeight,
+		right.contentHeight,
+	);
+	function center<T extends Node>(column: {
+		contentHeight: number;
+		nodes: T[];
+	}) {
+		const offset = (canvasHeight - column.contentHeight) / 2;
+		return column.nodes.map((n) => ({
+			...n,
+			y0: n.y0 + offset,
+			y1: n.y1 + offset,
+		}));
+	}
+	const leafNodes = center(left);
+	const groupNodes = center(middle);
+	const rightNodes = center(right);
 
 	const ribbon = (
 		x0: number,
@@ -188,7 +209,7 @@ export function Sankey({
 			),
 		});
 		nwCursor += hNw;
-		if (rightNodes[1] && hDebt > 0.5) {
+		if (rightNodes[1] && hDebt > 0) {
 			ribbons.push({
 				key: `g-${g.key}-debt`,
 				color: "var(--fortuna-negative)",
@@ -205,13 +226,16 @@ export function Sankey({
 		}
 	}
 	const label = (n: Node, x: number, anchor: "end" | "start") => {
-		const lines = wrapSankeyLabel(n.label);
+		const lines = linesFor(n.label);
 		const startY = (n.y0 + n.y1) / 2 - (lines.length * 12) / 2;
 		return (
 			<text
 				key={`t-${n.key}`}
 				x={x}
 				y={startY}
+				stroke="var(--fortuna-surface)"
+				strokeWidth={3}
+				paintOrder="stroke"
 				fontSize={11}
 				dominantBaseline="middle"
 				textAnchor={anchor}
@@ -238,12 +262,12 @@ export function Sankey({
 		<div ref={ref} className={cn("w-full overflow-x-auto", className)}>
 			<svg
 				width={canvasWidth}
-				height={height}
+				height={canvasHeight}
 				role="img"
 				aria-label={`Fluss von ${positive.length} Positionen über ${groupNodes.length} Klassen zum Nettovermögen ${f.money(nw)} und zu Verbindlichkeiten ${f.money(debts)}`}
 			>
 				{ribbons.map((r) => (
-					<path key={r.key} d={r.d} fill={r.color} fillOpacity={0.28} />
+					<path key={r.key} d={r.d} fill={r.color} fillOpacity={0.24} />
 				))}
 				{leafNodes.map((n) => (
 					<rect
@@ -277,9 +301,7 @@ export function Sankey({
 						fill={n.color}
 					/>
 				))}
-				{leafNodes
-					.filter((n) => n.y1 - n.y0 >= 9)
-					.map((n) => label(n, colX[0] - 6, "end"))}
+				{leafNodes.map((n) => label(n, colX[0] - 6, "end"))}
 				{groupNodes.map((n) => label(n, colX[1] + nodeW + 6, "start"))}
 				{rightNodes.map((n) => label(n, colX[2] + nodeW + 6, "start"))}
 			</svg>

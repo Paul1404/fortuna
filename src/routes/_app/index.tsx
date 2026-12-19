@@ -2,6 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, MessageCircleMore } from "lucide-react";
 import { useState } from "react";
+import { LineChart } from "@/components/charts/line-chart";
 import {
 	ChatComposer,
 	ChatDropOverlay,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
+import { Delta, useFormat } from "@/lib/format";
 import { orpc } from "@/lib/orpc";
 
 /**
@@ -48,6 +50,11 @@ function Desk() {
 	const chat = useCopilotChat();
 	const [chatOpen, setChatOpen] = useState(false);
 	const nw = dashboard.netWorth;
+	const f = useFormat();
+	const history = dashboard.history.filter(
+		(point) =>
+			dashboard.cagr.sinceDate && point.date >= dashboard.cagr.sinceDate,
+	);
 	const hasAnything =
 		dashboard.accounts.length > 0 ||
 		nw.totalAssetsMinor > 0 ||
@@ -93,7 +100,43 @@ function Desk() {
 			)}
 			<DeskRecapCard />
 			<FiledNote />
-			<DeskSections today={today} />
+			<DeskSections today={today}>
+				{hasAnything && !dashboard.providerHistoryGap && history.length > 1 ? (
+					<Card>
+						<CardHeader
+							title="Nettovermögen"
+							subtitle={`Seit ${f.date(history[0].date, "month")}`}
+							action={
+								dashboard.change.monthMinor !== null ? (
+									<div className="text-xs text-text-muted">
+										1 Monat <Delta amountMinor={dashboard.change.monthMinor} />
+									</div>
+								) : null
+							}
+						/>
+						<CardBody className="px-2 pb-2">
+							<LineChart
+								ariaLabel="Verlauf des Nettovermögens"
+								zeroLine={false}
+								height={180}
+								xLabel={(date) => f.date(date, "month")}
+								series={[
+									{
+										key: "net",
+										label: "Nettovermögen",
+										area: true,
+										width: 1.5,
+										points: history.map((point) => ({
+											x: point.date,
+											y: point.netWorthMinor,
+										})),
+									},
+								]}
+							/>
+						</CardBody>
+					</Card>
+				) : null}
+			</DeskSections>
 			{/* On a phone the conversation is a sheet opened from the hero's
 			    "Fragen": a chat box inside a long page scrolls against it, and
 			    at the end of the desk it was a long way down. */}

@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.68.0 - 2026-12-19
+
+- Das Dashboard zeigt Vermögen und Schulden mit dem Monatsvergleich sowie den Verlauf des Nettovermögens. Unter „Vermögen“ stehen die Kennzahlen und die Aufteilung nach Anlageklassen direkt beim Verlauf. Auch kleine Positionen sind im Flussdiagramm beschriftet.
+
 ## 0.67.1 - 2026-12-19
 
 - Mit „Erneut verbinden“ öffnen Sie bei einer abgelaufenen Bankfreigabe direkt die Anmeldung Ihrer Bank. Konten und bisherige Umsätze bleiben erhalten. Nach einem Abbruch können Sie es an derselben Stelle erneut versuchen.

@@ -32,12 +32,6 @@ import { cn } from "@/lib/utils";
 
 type Dashboard = Awaited<ReturnType<typeof orpc.dashboard.call>>;
 
-/**
- * The navy net-worth hero: the ticking figure inside the equity-ratio ring,
- * investable wealth, cash and growth. Hr. Körner's desk and the Übersicht
- * both render it, so the two pages show the same figure moving with the same
- * quotes and cannot drift apart.
- */
 export function NetWorthHero({
 	data,
 	onAsk,
@@ -49,6 +43,16 @@ export function NetWorthHero({
 	const f = useFormat();
 	const queryClient = useQueryClient();
 	const nw = data.netWorth;
+	const month = data.deltas.find((period) => period.label === "1 Monat");
+	const monthlyChange = (amount?: number | null) =>
+		amount == null ? null : (
+			<>
+				1 Monat{" "}
+				<span className="amount">
+					{f.money(amount, data.baseCurrency, { signed: true })}
+				</span>
+			</>
+		);
 	const pulseQuery = useMarketPulse();
 	const requestPulse = pulseQuery.refetch;
 	const incomingPulse = pulseQuery.data;
@@ -135,8 +139,8 @@ export function NetWorthHero({
 			: null;
 
 	return (
-		<HeroPanel className="px-4 pt-5 pb-4 sm:px-7 sm:py-8">
-			<div className="flex flex-col items-center gap-4 sm:gap-7 lg:flex-row lg:items-center lg:gap-10">
+		<HeroPanel className="px-3 py-4 sm:px-6 sm:py-5">
+			<div className="flex flex-col items-center gap-4 md:flex-row md:gap-6">
 				<div className="flex shrink-0 flex-col items-center gap-2">
 					{/* No ratio, no fill: a full ring beside "nicht berechenbar"
 					    claimed an equity ratio of 100 %. */}
@@ -144,11 +148,11 @@ export function NetWorthHero({
 					    screen; the figure inside shrinks with it. */}
 					<HeroRing
 						progress={equityRatio ?? 0}
-						size="clamp(12.5rem, 54vw, 16.75rem)"
+						size="clamp(11rem, 45vw, 14rem)"
 					>
 						<div className="min-w-0">
 							<HeroLabel>Nettovermögen</HeroLabel>
-							<p className="amount mt-2 max-w-full text-[clamp(1.125rem,5.2vw,2.125rem)] font-semibold leading-none tracking-[-0.02em] text-hero-text">
+							<p className="amount mt-2 max-w-full text-[clamp(1.125rem,5vw,1.625rem)] font-semibold leading-none tracking-[-0.02em] text-hero-text">
 								<TickingMoney
 									amountMinor={displayWorth}
 									readingKey={incomingPulse?.checkedAt}
@@ -193,20 +197,26 @@ export function NetWorthHero({
 									.replace("+", "")} des Vermögens`}
 					</p>
 				</div>
-				<div className="w-full min-w-0 flex-1 space-y-4 sm:space-y-6">
-					<div className="hero-stagger grid grid-cols-2 gap-3 sm:gap-5 [&>*]:min-w-0">
+				<div className="w-full min-w-0 flex-1 space-y-3 md:border-l md:border-hero-border md:pl-6">
+					<div className="hero-stagger grid grid-cols-2 [&>*]:min-w-0 [&>*]:border-hero-border [&>*]:py-3 [&>*:nth-child(odd)]:border-r [&>*:nth-child(odd)]:pr-3 [&>*:nth-child(even)]:pl-3 [&>*:nth-child(-n+2)]:border-b max-sm:[&>div>p:first-child]:tracking-normal max-sm:[&>div>p:nth-child(2)]:text-base">
 						<HeroStat
-							className="max-sm:text-center"
-							label="Investierbares Vermögen"
-							value={
-								<Money amountMinor={nw.investmentsMinor} compact animate />
-							}
-							detail="Wertpapiere und Investmentpositionen"
+							label="Gesamtvermögen"
+							value={<Money amountMinor={nw.totalAssetsMinor} animate />}
+							detail={monthlyChange(month?.assetsMinor)}
 						/>
 						<HeroStat
-							className="max-sm:text-center"
+							label="Schulden"
+							value={<Money amountMinor={nw.totalLiabilitiesMinor} animate />}
+							detail={monthlyChange(month?.liabilitiesMinor)}
+						/>
+						<HeroStat
+							label="Angelegt"
+							value={<Money amountMinor={nw.investmentsMinor} animate />}
+							detail="Wertpapiere und Anlagen"
+						/>
+						<HeroStat
 							label="Liquide Mittel"
-							value={<Money amountMinor={nw.cashMinor} compact animate />}
+							value={<Money amountMinor={nw.cashMinor} animate />}
 							detail={`${
 								nw.totalAssetsMinor > 0
 									? f
@@ -264,7 +274,7 @@ export function NetWorthHero({
 			</div>
 			{/* Konten and Umsätze are tabs on a phone; there the row leads with
 			    the conversation instead, which otherwise sits at the page end. */}
-			<HeroActions className="mt-4 border-t border-hero-border/70 pt-4 sm:mt-7 sm:pt-6">
+			<HeroActions className="mt-3 border-t border-hero-border pt-3">
 				{onAsk ? (
 					<HeroAction
 						icon={MessageCircleMore}
