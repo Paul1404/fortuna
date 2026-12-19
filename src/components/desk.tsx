@@ -1,12 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-	ArrowRight,
-	Check,
-	ChevronDown,
-	Landmark,
-	RotateCcw,
-} from "lucide-react";
+import { ArrowRight, Check, Landmark, RotateCcw } from "lucide-react";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CategoryReviewDialog } from "@/components/category-review";
