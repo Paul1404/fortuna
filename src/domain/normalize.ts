@@ -135,3 +135,9 @@ export function namesCounterparty(
 			!isEmptyBookingText(description),
 	);
 }
+
+/** SEPA exports repeat NOTPROVIDED across unrelated payments. */
+export function transactionReference(value: string | null): string | null {
+	const reference = value?.trim();
+	return reference && !/^NOTPROVIDED$/i.test(reference) ? reference : null;
+}

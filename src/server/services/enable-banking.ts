@@ -17,7 +17,7 @@ import { bankTransactionDetails } from "@/domain/bank-transaction-details";
 import { addDays, todayIso } from "@/domain/dates";
 import { transactionFingerprint } from "@/domain/fingerprint";
 import { parseDecimalToMinor } from "@/domain/money";
-import { providerAccountName } from "@/domain/normalize";
+import { providerAccountName, transactionReference } from "@/domain/normalize";
 import {
 	type HeldRow,
 	pendingReadFrom,
@@ -424,7 +424,9 @@ export function transactionDescription(
 }
 
 function transactionExternalId(row: ObjectValue, accountId: string): string {
-	const source = text(row.entry_reference) ?? text(row.transaction_id);
+	const source =
+		transactionReference(text(row.entry_reference)) ??
+		transactionReference(text(row.transaction_id));
 	if (source) return `enable-banking:${source}`;
 	return `enable-banking:${createHash("sha256")
 		.update(`${accountId}|${JSON.stringify(row)}`)
@@ -472,9 +474,10 @@ export function mapTransactions(
 		const status = transactionStatus(row.status);
 		if (unsigned === null || !bookingDate || !status) return [];
 		const debit = text(row.credit_debit_indicator) === "DBIT";
-		const counterparty = debit
-			? (object(row.ultimate_creditor) ?? object(row.creditor))
-			: (object(row.ultimate_debtor) ?? object(row.debtor));
+		const counterpartyName =
+			notTheOwner(
+				nestedText(debit ? row.ultimate_creditor : row.ultimate_debtor, "name"),
+			) ?? notTheOwner(nestedText(debit ? row.creditor : row.debtor, "name"));
 		const counterpartyAccount = debit
 			? object(row.creditor_account)
 			: object(row.debtor_account);
@@ -488,7 +491,7 @@ export function mapTransactions(
 				amountMinor: debit ? -Math.abs(unsigned) : Math.abs(unsigned),
 				currency: text(amount?.currency) ?? "EUR",
 				description: transactionDescription(row, ownName),
-				counterpartyName: notTheOwner(text(counterparty?.name)),
+				counterpartyName,
 				counterpartyIban:
 					text(counterpartyAccount?.iban) ??
 					text(counterpartyAccount?.identification),

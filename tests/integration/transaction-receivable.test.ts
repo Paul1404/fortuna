@@ -5,6 +5,7 @@ import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
 import { createAccount } from "@/server/services/accounts";
 import { expireUnreportedPending } from "@/server/services/enable-banking";
+import { commitCsv, previewCsv } from "@/server/services/import";
 import { currentNetWorth, netWorthAt } from "@/server/services/net-worth";
 import {
 	createReceivableFromTransaction,
@@ -314,4 +315,160 @@ it("keeps removed pending claims visible but outside net worth, for deletion and
 			before.receivablesMinor,
 		);
 	}
+});
+
+it("keeps details and follows the final reference when a hold settles by content", async () => {
+	const account = await createAccount(userId, {
+		name: "Hotel",
+		currency: "EUR",
+		type: "current",
+	});
+	const meta = { importSource: "provider:enable-banking" };
+	const payment = {
+		bookingDate: "2026-10-12",
+		amountMinor: -8500,
+		description: "Hotel am See",
+	};
+	const { inserted } = await insertTransactions(
+		userId,
+		account.id,
+		[
+			{
+				...payment,
+				status: "pending",
+				externalId: "hold",
+				notes: "Dienstreise",
+				bankDetails: { note: "Karte" },
+			},
+		],
+		meta,
+	);
+	const booked = {
+		...payment,
+		externalId: "final",
+		bankDetails: { reference: "RF123" },
+	};
+	expect(
+		(await insertTransactions(userId, account.id, [booked], meta)).promoted,
+	).toBe(1);
+	expect(await getTransaction(userId, inserted[0])).toMatchObject({
+		status: "booked",
+		notes: "Dienstreise",
+		bankDetails: { note: "Karte", reference: "RF123" },
+	});
+	expect(
+		(
+			await insertTransactions(
+				userId,
+				account.id,
+				[{ ...booked, description: "Hotel am See Rechnung 123" }],
+				meta,
+			)
+		).inserted,
+	).toEqual([]);
+});
+
+it("preserves edited text and a consistent fingerprint when the final amount changes", async () => {
+	const account = await createAccount(userId, {
+		name: "Tankstelle",
+		currency: "EUR",
+		type: "current",
+	});
+	const meta = { importSource: "provider:enable-banking" };
+	const payment = {
+		bookingDate: "2026-10-12",
+		amountMinor: -15000,
+		description: "Reservierung",
+		externalId: "card",
+	};
+	const { inserted } = await insertTransactions(
+		userId,
+		account.id,
+		[{ ...payment, status: "pending" }],
+		meta,
+	);
+	await updateTransaction(userId, {
+		id: inserted[0],
+		description: "Eigener Text",
+	});
+	await insertTransactions(
+		userId,
+		account.id,
+		[{ ...payment, amountMinor: -7310, description: "Tankstelle" }],
+		meta,
+	);
+	const result = await getTransaction(userId, inserted[0]);
+	expect(result).toMatchObject({
+		description: "Eigener Text",
+		amountMinor: -7310,
+		status: "booked",
+	});
+	expect(textAlteredBehindFingerprint(result)).toBe(false);
+});
+
+it("imports distinct SEPA rows with missing references once and resolves ambiguous dates from the sample", async () => {
+	const account = await createAccount(userId, {
+		name: "Giro",
+		currency: "EUR",
+		type: "current",
+	});
+	const content =
+		"Datum;Betrag;Verwendungszweck;Referenz\n04/11/2026;-35,00;Verein;NOTPROVIDED\n24/11/2026;-15,00;Bücher;NOTPROVIDED";
+	const input = { accountId: account.id, content, fileName: "umsatz.csv" };
+	const preview = await previewCsv(userId, input);
+	const request = {
+		...input,
+		mapping: {
+			...preview.suggestedMapping,
+			bookingDate: 0,
+			description: 2,
+			dateFormat: "dmy" as const,
+		},
+	};
+	expect(await commitCsv(userId, request)).toMatchObject({
+		importedRows: 2,
+		errorRows: 0,
+	});
+	expect(await commitCsv(userId, request)).toMatchObject({
+		importedRows: 0,
+		duplicateRows: 2,
+	});
+	expect(preview.suggestedMapping.dateFormat).toBe("dmy");
+});
+
+it("does not promote a different hold when a booked reference conflicts with its fingerprint", async () => {
+	const account = await createAccount(userId, {
+		name: "Bahn",
+		currency: "EUR",
+		type: "current",
+	});
+	const meta = { importSource: "provider:enable-banking" };
+	const payment = {
+		bookingDate: "2026-10-12",
+		amountMinor: -3500,
+		description: "Fahrkarte",
+		externalId: "settled",
+	};
+	const held = {
+		...payment,
+		externalId: "other",
+		status: "pending" as const,
+		bookingDate: "2026-10-13",
+	};
+	const { inserted } = await insertTransactions(
+		userId,
+		account.id,
+		[payment, held],
+		meta,
+	);
+	const result = await insertTransactions(
+		userId,
+		account.id,
+		[{ ...payment, bookingDate: held.bookingDate }],
+		meta,
+	);
+	expect(result.promoted).toBe(0);
+	expect(await getTransaction(userId, inserted[1])).toMatchObject({
+		status: "pending",
+	});
 });

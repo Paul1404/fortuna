@@ -397,80 +397,84 @@ export async function insertTransactions(
 			.returning({ id: transactions.id });
 		if (!row) {
 			duplicates += 1;
-			// Provider metadata is independent of the owner's category and notes.
+			// A reference and a fingerprint can point at different rows. Never
+			// promote a second hold when the bank reference already identifies a booking.
+			const matches = await tx
+				.select()
+				.from(transactions)
+				.where(
+					and(
+						eq(transactions.userId, userId),
+						eq(transactions.accountId, accountId),
+						or(
+							incoming.externalId
+								? eq(transactions.externalId, incoming.externalId)
+								: undefined,
+							eq(transactions.fingerprint, fingerprint),
+						),
+					),
+				)
+				.orderBy(asc(transactions.id))
+				.for("update");
+			const existing =
+				matches.find(
+					(candidate) =>
+						incoming.externalId && candidate.externalId === incoming.externalId,
+				) ?? matches[0];
+			if (!existing) continue;
 			if (incoming.bankDetails)
 				await tx
 					.update(transactions)
 					.set({
 						bankDetails: sql`coalesce(${transactions.bankDetails}, '{}'::jsonb) || ${JSON.stringify(incoming.bankDetails)}::jsonb`,
 					})
-					.where(
-						and(
-							eq(transactions.userId, userId),
+					.where(eq(transactions.id, existing.id));
+			if (
+				existing.status === "pending" &&
+				(incoming.status ?? "booked") === "booked"
+			) {
+				// The description and IBAN may have been edited. Hash the fields we
+				// actually keep or the text repair below mistakes the edit for damage.
+				const next = transactionFingerprint({
+					...existing,
+					bookingDate: incoming.bookingDate,
+					amountMinor: incoming.amountMinor,
+				});
+				if (
+					matches.length > 1 ||
+					(existing.transferGroupId &&
+						existing.amountMinor !== incoming.amountMinor) ||
+					existing.currency !== currency
+				)
+					continue;
+				if (
+					next !== existing.fingerprint &&
+					(await tx.query.transactions.findFirst({
+						where: and(
 							eq(transactions.accountId, accountId),
-							incoming.externalId
-								? eq(transactions.externalId, incoming.externalId)
-								: eq(transactions.fingerprint, fingerprint),
+							eq(transactions.fingerprint, next),
 						),
-					);
-			// A bank reports a card payment as pending first and books it days
-			// later under the same reference or with the same content. Skipped as
-			// a duplicate, the booked version never landed: the row stayed pending
-			// for good and was left out of cashflow and the balance. The booking
-			// is the fact, so the held row becomes it.
-			if ((incoming.status ?? "booked") === "booked") {
-				const [held] = await tx
-					.select({
-						id: transactions.id,
-						fingerprint: transactions.fingerprint,
-						transferGroupId: transactions.transferGroupId,
+						columns: { id: true },
+					}))
+				)
+					continue;
+				await tx
+					.update(transactions)
+					.set({
+						status: "booked",
+						bookingDate: incoming.bookingDate,
+						valueDate: incoming.valueDate ?? existing.valueDate,
+						amountMinor: incoming.amountMinor,
+						fingerprint: next,
+						...(incoming.externalId &&
+						existing.importSource === meta.importSource &&
+						meta.importSource === "provider:enable-banking"
+							? { externalId: incoming.externalId }
+							: {}),
 					})
-					.from(transactions)
-					.where(
-						and(
-							eq(transactions.userId, userId),
-							eq(transactions.accountId, accountId),
-							eq(transactions.status, "pending"),
-							incoming.externalId
-								? or(
-										eq(transactions.externalId, incoming.externalId),
-										eq(transactions.fingerprint, fingerprint),
-									)
-								: eq(transactions.fingerprint, fingerprint),
-						),
-					)
-					.limit(1);
-				if (held) {
-					// The booked date and amount win, unless another row already
-					// carries that content (the fingerprint is unique per account)
-					// or the row is one leg of a pair whose amounts must match.
-					const clash =
-						Boolean(held.transferGroupId) ||
-						(held.fingerprint !== fingerprint &&
-							(await tx.query.transactions.findFirst({
-								where: and(
-									eq(transactions.accountId, accountId),
-									eq(transactions.fingerprint, fingerprint),
-								),
-								columns: { id: true },
-							})));
-					await tx
-						.update(transactions)
-						.set({
-							status: "booked",
-							...(clash
-								? {}
-								: {
-										bookingDate: incoming.bookingDate,
-										valueDate: incoming.valueDate ?? null,
-										amountMinor: incoming.amountMinor,
-										fingerprint,
-									}),
-						})
-						.where(eq(transactions.id, held.id));
-					await confirmTransactionReceivable(userId, held.id, tx);
-					promoted += 1;
-				}
+					.where(eq(transactions.id, existing.id));
+				await confirmTransactionReceivable(userId, existing.id, tx);
+				promoted += 1;
 			}
 			// A text changed behind its fingerprint was never the owner's (see
 			// textAlteredBehindFingerprint). The bank's own text, merchant and

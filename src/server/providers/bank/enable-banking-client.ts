@@ -445,9 +445,28 @@ export async function enrichEnableBankingTransactions(
 				"creditor",
 				"debtor",
 				"merchant_category_code",
-			])
-				if (detail[key] !== null && detail[key] !== undefined)
-					enriched[key] = detail[key];
+			]) {
+				const value = detail[key];
+				if (key === "remittance_information" && Array.isArray(value)) {
+					const lines = value.filter(
+						(line) => typeof line === "string" && line.trim(),
+					);
+					if (lines.length) enriched[key] = lines;
+				} else if (
+					key === "bank_transaction_code" ||
+					key === "ultimate_creditor" ||
+					key === "ultimate_debtor" ||
+					key === "creditor" ||
+					key === "debtor"
+				) {
+					const field =
+						key === "bank_transaction_code" ? "description" : "name";
+					const label = (value as Record<string, unknown> | null)?.[field];
+					if (typeof label === "string" && label.trim())
+						enriched[key] = { [field]: label };
+				} else if (typeof value === "string" && value.trim())
+					enriched[key] = value;
+			}
 			result[index] = enriched;
 		} catch (error) {
 			// Preserve the sync's established auth and bank cooldown handling.

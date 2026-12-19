@@ -870,6 +870,12 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   to the oldest such row. Every bank sync, including the callback's first
   read, goes through `coalesceSync`, the cross-process PostgreSQL lock and the
   transaction-level fence.
+- CSV and bank imports use `transactionReference` to skip the repeated SEPA
+  placeholder `NOTPROVIDED`. Resolve a duplicate by reference first, then
+  fingerprint. Merge details and settle the same row. Hash the stored text
+  and IBAN with the settled amount and date, or the repair pass can mistake
+  an owner edit for corruption. A hold matched by content takes the final
+  bank reference only within the same provider.
 - Bank sync counts pending-to-booked promotions separately from inserts.
   Run recurring detection inside the coalesced read after PayPal matching,
   including the first callback. Filing checks the same PostgreSQL advisory
