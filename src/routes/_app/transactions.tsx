@@ -91,7 +91,13 @@ export const Route = createFileRoute("/_app/transactions")({
 				? true
 				: undefined,
 		transfers: raw.transfers === "hide" ? "hide" : undefined,
-		page: typeof raw.page === "number" && raw.page > 1 ? raw.page : undefined,
+		page:
+			typeof raw.page === "number" &&
+			Number.isSafeInteger(raw.page) &&
+			raw.page > 1 &&
+			Number.isSafeInteger((raw.page - 1) * PAGE)
+				? raw.page
+				: undefined,
 		brokerPage:
 			Number.isSafeInteger(Number(raw.brokerPage)) &&
 			Number(raw.brokerPage) > 1 &&
@@ -152,6 +158,10 @@ function toFilter(sp: Search) {
 		offset: ((sp.page ?? 1) - 1) * PAGE,
 		sort: sp.sort ?? "date_desc",
 	};
+}
+
+function lastPage(pages: number) {
+	return pages > 1 ? pages : undefined;
 }
 
 function TransactionsPage() {
@@ -240,6 +250,18 @@ function TransactionsPage() {
 		!search.recurringPaymentId &&
 		!search.q &&
 		!search.uncategorised;
+	useEffect(() => {
+		if (page <= pages && brokerPage <= brokerPages) return;
+		void navigate({
+			replace: true,
+			search: (prev) => ({
+				...prev,
+				page: pages < page ? lastPage(pages) : prev.page,
+				brokerPage:
+					brokerPages < brokerPage ? lastPage(brokerPages) : prev.brokerPage,
+			}),
+		});
+	}, [navigate, page, pages, brokerPage, brokerPages]);
 	const parents = categories.filter((c) => !c.parentId);
 	const categoryOptions = parents.flatMap((p) => [
 		p,
@@ -608,7 +630,7 @@ function TransactionsPage() {
 								<TableRow>
 									<TableHead>Zeitpunkt</TableHead>
 									<TableHead>Art</TableHead>
-									<TableHead>Wertpapier / Referenz</TableHead>
+									<TableHead>Wertpapier</TableHead>
 									<TableHead>Depot</TableHead>
 									<TableHead className="text-right">Betrag</TableHead>
 									<TableHead>Status</TableHead>
@@ -631,14 +653,15 @@ function TransactionsPage() {
 												{INVESTMENT_TRANSACTION_KIND_LABELS[transaction.kind] ??
 													"—"}
 											</TableCell>
-											<TableCell label="Wertpapier / Referenz">
+											<TableCell label="Wertpapier">
 												<span className="block break-words">
 													{transaction.instrumentName ?? "—"}
 												</span>
-												<span className="block font-mono text-[11px] text-text-muted">
-													{transaction.isin ??
-														`Referenz ···${transaction.sourceId.slice(-8)}`}
-												</span>
+												{transaction.isin ? (
+													<span className="block font-mono text-[11px] text-text-muted">
+														{transaction.isin}
+													</span>
+												) : null}
 											</TableCell>
 											<TableCell label="Depot">
 												{depot ? (

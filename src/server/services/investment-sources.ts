@@ -13,6 +13,7 @@ import {
 	classifyBrokerTransactionRevision,
 	classifyInvestmentSyncFailure,
 	preferredSourceAccounts,
+	scalableDepotLabels,
 } from "@/domain/investment-source";
 import { encryptSecret } from "@/server/crypto";
 import { type DbOrTx, db } from "@/server/db";
@@ -375,7 +376,8 @@ export async function linkScalableAccount(
 }
 
 export async function investmentSourceStatus(userId: string) {
-	const { all, selected, positions } = await selectedSourceAccounts(userId);
+	const { all, selected, positions, labels } =
+		await selectedSourceAccounts(userId);
 	const cashBalances = selected.map((a) => a.cashBalanceMinor);
 	const portfolioValues = selected.map((a) => {
 		if (a.portfolioValueMinor !== null) return a.portfolioValueMinor;
@@ -448,7 +450,7 @@ export async function investmentSourceStatus(userId: string) {
 			id: a.id,
 			method: a.method,
 			status: a.status,
-			label: `Broker-Portfolio ···${a.sourceAccountId.slice(-4)}`,
+			label: labels.get(a.id) ?? "Scalable Depot",
 			linkedAccountId: a.linkedAccountId,
 			lastSyncAt: a.lastSuccessfulSyncAt,
 		})),
@@ -476,12 +478,17 @@ async function selectedSourceAccounts(userId: string) {
 		(id) => positions.some((p) => p.accountId === id && p.valueMinor !== null),
 		(id) => positions.some((p) => p.accountId === id),
 	);
-	return { all, selected, positions };
+	return {
+		all,
+		selected,
+		positions,
+		labels: scalableDepotLabels(selected, all),
+	};
 }
 
 /** Account-facing broker summaries. These are views of source accounts, not new Fortuna balances. */
 export async function listInvestmentSourceAccounts(userId: string) {
-	const { selected, positions } = await selectedSourceAccounts(userId);
+	const { selected, positions, labels } = await selectedSourceAccounts(userId);
 	if (!selected.length) return [];
 	const transactionCounts = await db
 		.select({
@@ -524,7 +531,7 @@ export async function listInvestmentSourceAccounts(userId: string) {
 		return {
 			id: account.id,
 			provider: account.provider,
-			label: `Scalable-Depot ···${account.sourceAccountId.slice(-4)}`,
+			label: labels.get(account.id) ?? "Scalable Depot",
 			method: account.method,
 			status: account.status,
 			currency: account.currency,
@@ -568,9 +575,9 @@ export async function getInvestmentSourceAccount(
 }
 
 export async function listInvestmentSourcePositions(userId: string) {
-	const { selected } = await selectedSourceAccounts(userId);
+	const { selected, labels } = await selectedSourceAccounts(userId);
 	if (!selected.length) return [];
-	return db
+	const rows = await db
 		.select({
 			id: investmentSourcePositions.id,
 			accountId: investmentSourcePositions.accountId,
@@ -604,6 +611,10 @@ export async function listInvestmentSourcePositions(userId: string) {
 				),
 			),
 		);
+	return rows.map((row) => ({
+		...row,
+		depotLabel: labels.get(row.accountId) ?? "Scalable Depot",
+	}));
 }
 
 type SourceTransactionFilter = {
@@ -648,7 +659,7 @@ export async function listInvestmentSourceTransactions(
 	userId: string,
 	filter: SourceTransactionFilter = {},
 ) {
-	const { selected } = await selectedSourceAccounts(userId);
+	const { selected, labels } = await selectedSourceAccounts(userId);
 	const matching = filter.accountId
 		? selected.filter((account) => account.id === filter.accountId)
 		: selected;
@@ -658,7 +669,7 @@ export async function listInvestmentSourceTransactions(
 		matching.map((account) => account.id),
 		filter,
 	);
-	return db
+	const rows = await db
 		.select({
 			id: investmentSourceTransactions.id,
 			accountId: investmentSourceTransactions.accountId,
@@ -686,6 +697,10 @@ export async function listInvestmentSourceTransactions(
 		)
 		.limit(Math.min(filter.limit ?? 100, 200))
 		.offset(Math.min(filter.offset ?? 0, 100_000));
+	return rows.map((row) => ({
+		...row,
+		depotLabel: labels.get(row.accountId) ?? "Scalable Depot",
+	}));
 }
 
 export async function listInvestmentSourceTransactionPage(

@@ -3,6 +3,13 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.75.1 - 2026-12-19
+
+- Vorgemerkte Forderungen und Forderungen zu weggefallenen Zahlungen können Sie als erledigt markieren. Sie bleiben unter „Erledigt“, auch wenn die Bank später bucht. Fortuna erfasst dabei keine Rückzahlung.
+- Ihr Depot heißt überall „Scalable Depot“. Mehrere Depots werden einheitlich nummeriert. In der Umsatzliste entfallen technische Referenzen bei Buchungen ohne ISIN.
+- Unter Umsätze blendet „Umbuchungen ausblenden“ auch Buchungen aus, die Sie ohne Gegenbuchung als Umbuchung kategorisiert haben.
+- Gibt es die aufgerufene Seite der Bank- oder Depotbuchungen nicht mehr, öffnet Fortuna die letzte verfügbare Seite. Die Filter und die Seite der anderen Liste bleiben erhalten.
+
 ## 0.75.0 - 2026-12-19
 
 - Auf dem Dashboard und unter Anlegen zeigt ein Ring, wie viel Ihrer Reserve gedeckt ist. Daneben sehen Sie das verfügbare Guthaben, das Ziel und gegebenenfalls den Fehlbetrag. Die Berechnung lässt sich aufklappen.

@@ -108,3 +108,27 @@ export function preferredSourceAccounts<
 			methodRank(account.method) === bestByProvider.get(account.provider),
 	);
 }
+
+/** Number visible depots independently of older imports still listed in settings. */
+export function scalableDepotLabels(
+	selected: readonly { id: string; createdAt: Date }[],
+	all = selected,
+) {
+	const labels = new Map<string, string>();
+	function assign(rows: typeof selected, name: string) {
+		const ordered = [...rows].sort(
+			(a, b) =>
+				a.createdAt.getTime() - b.createdAt.getTime() ||
+				a.id.localeCompare(b.id),
+		);
+		ordered.forEach((row, index) => {
+			labels.set(row.id, ordered.length === 1 ? name : `${name} ${index + 1}`);
+		});
+	}
+	assign(selected, "Scalable Depot");
+	assign(
+		all.filter((row) => !labels.has(row.id)),
+		"Weitere Scalable-Quelle",
+	);
+	return labels;
+}

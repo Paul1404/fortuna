@@ -144,15 +144,21 @@ it("reserves settlement for confirmed zero balances even on legacy inactive rows
 	const row = {
 		isActive: false,
 		currentBalanceMinor: 500,
+		settledAt: null,
 		sourceStatus: "confirmed" as const,
 	};
-	expect(receivableStatus({ ...row, sourceStatus: "pending" })).toBe(
-		"vorgemerkt",
-	);
-	expect(receivableStatus({ ...row, sourceStatus: "cancelled" })).toBe(
-		"Zahlung weggefallen",
-	);
-	expect(receivableStatus(row)).toBe("inaktiv");
+	expect(
+		receivableStatus({ ...row, isActive: true, sourceStatus: "pending" }),
+	).toBe("vorgemerkt");
+	expect(
+		receivableStatus({ ...row, isActive: true, sourceStatus: "cancelled" }),
+	).toBe("Zahlung weggefallen");
+	for (const sourceStatus of ["pending", "cancelled", "confirmed"] as const) {
+		expect(receivableStatus({ ...row, sourceStatus })).toBe("inaktiv");
+		expect(
+			receivableStatus({ ...row, sourceStatus, settledAt: "2026-10-12" }),
+		).toBe("erledigt");
+	}
 	expect(receivableStatus({ ...row, isActive: true })).toBe("offen");
 	expect(receivableStatus({ ...row, currentBalanceMinor: 0 })).toBe(
 		"beglichen",

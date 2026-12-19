@@ -5,10 +5,12 @@ import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
 import { createAccount } from "@/server/services/accounts";
 import { expireUnreportedPending } from "@/server/services/enable-banking";
+import { exportReceivablesCsv } from "@/server/services/export";
 import { commitCsv, previewCsv } from "@/server/services/import";
 import { currentNetWorth, netWorthAt } from "@/server/services/net-worth";
 import {
 	createReceivableFromTransaction,
+	finishReceivable,
 	getReceivable,
 	recordReceivableBalance,
 	updateReceivable,
@@ -218,6 +220,7 @@ it("keeps a pending claim out of net worth until the bank books it at the actual
 	);
 	const confirmed = await getReceivable(userId, claim.id);
 	expect(confirmed.sourceStatus).toBe("confirmed");
+	await expect(finishReceivable(userId, claim.id)).rejects.toThrow();
 	expect(confirmed.balances).toMatchObject([
 		{ date: "2026-10-12", balanceMinor: 900 },
 	]);
@@ -310,6 +313,13 @@ it("keeps removed pending claims visible but outside net worth, for deletion and
 			sourceTransactionId: null,
 			isActive: true,
 			balances: [],
+		});
+		await finishReceivable(userId, claim.id);
+		expect(await getReceivable(userId, claim.id)).toMatchObject({
+			isActive: false,
+			balances: [],
+			currentBalanceMinor: 1000,
+			settledAt: expect.any(String),
 		});
 		expect((await currentNetWorth(userId)).receivablesMinor).toBe(
 			before.receivablesMinor,
@@ -472,3 +482,99 @@ it("does not promote a different hold when a booked reference conflicts with its
 		status: "pending",
 	});
 });
+
+it.each(["book", "delete", "expiry"])(
+	"keeps a dismissed hold closed after %s and resync",
+	async (action) => {
+		const account = await createAccount(userId, {
+			name: "Test",
+			currency: "EUR",
+			type: "current",
+		});
+		const payment = {
+			bookingDate: "2026-10-12",
+			amountMinor: -8500,
+			description: "Hotel",
+			externalId: "hold",
+		};
+		const meta = { importSource: "provider:enable-banking" };
+		const {
+			inserted: [transactionId],
+		} = await insertTransactions(
+			userId,
+			account.id,
+			[{ ...payment, status: "pending" }],
+			meta,
+		);
+		const before = await currentNetWorth(userId);
+		const claim = await createReceivableFromTransaction(userId, {
+			transactionId,
+			name: "Auslage",
+			debtorName: "Test",
+			amountMinor: 4000,
+		});
+		const other = {
+			...payment,
+			bookingDate: "2026-10-15",
+			description: "Reise",
+			externalId: "another",
+			currency: "EUR",
+		};
+		if (action === "expiry") {
+			await insertTransactions(userId, account.id, [other], meta);
+			expect(await getReceivable(userId, claim.id)).toMatchObject({
+				sourceStatus: "pending",
+				isActive: true,
+				sourceTransactionId: transactionId,
+			});
+		}
+		await expect(finishReceivable("other", claim.id)).rejects.toThrow();
+		const done = await finishReceivable(userId, claim.id);
+		expect(done.settledAt).toEqual(expect.any(String));
+		const [header, ...lines] = (await exportReceivablesCsv(userId)).split(
+			"\r\n",
+		);
+		const cells = lines
+			.find((line) => line.startsWith(`${claim.id},`))
+			?.split(",");
+		const field = (key: string) => cells?.[header.split(",").indexOf(key)];
+		expect(field("erledigt_am")).toBe(done.settledAt);
+		expect(field("beglichen_am")).toBe("");
+		expect(field("aktuell_offen")).toBe("");
+		expect(await getTransaction(userId, transactionId)).toMatchObject({
+			...payment,
+			status: "pending",
+		});
+		if (action === "expiry") {
+			expect(
+				await expireUnreportedPending(
+					account.id,
+					[other],
+					"2026-10-01",
+					"2026-11-30",
+				),
+			).toBe(1);
+			expect(await getReceivable(userId, claim.id)).toMatchObject({
+				sourceStatus: "cancelled",
+				sourceTransactionId: null,
+			});
+		}
+		if (action === "delete") await deleteTransaction(userId, transactionId);
+		for (let i = 0; i < 2; i++)
+			await insertTransactions(userId, account.id, [payment], meta);
+		if (action === "book")
+			expect(await getTransaction(userId, transactionId)).toMatchObject({
+				status: "booked",
+				receivableId: claim.id,
+			});
+		expect(await getReceivable(userId, claim.id)).toMatchObject({
+			isActive: false,
+			settledAt: done.settledAt,
+			currentBalanceMinor: 4000,
+			balances: [],
+		});
+		expect((await currentNetWorth(userId)).receivablesMinor).toBe(
+			before.receivablesMinor,
+		);
+	},
+);

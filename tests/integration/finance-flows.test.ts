@@ -360,6 +360,7 @@ d("financial flows against PostgreSQL", () => {
 		});
 		const [depot] = await listInvestmentSourceAccounts(userId);
 		expect(depot).toMatchObject({
+			label: "Scalable Depot",
 			method: "cli",
 			portfolioValueMinor: 470000,
 			cryptoValueMinor: 20000,
@@ -372,6 +373,16 @@ d("financial flows against PostgreSQL", () => {
 			offset: 0,
 			limit: 50,
 		});
+		expect(detail.account.label).toBe(depot.label);
+		expect(detail.positions[0].depotLabel).toBe(depot.label);
+		expect(detail.transactions[0].depotLabel).toBe(depot.label);
+		expect(after.providerBreakdown[0]).toMatchObject({
+			provider: "Scalable Capital",
+			label: depot.label,
+		});
+		expect((await investmentSourceStatus(userId)).accounts).toMatchObject([
+			{ id: depot.id, label: depot.label },
+		]);
 		expect(detail.positions).toMatchObject([
 			{ instrumentName: "Beispiel ETF", quantity: 45, valueMinor: 450000 },
 		]);
@@ -1482,6 +1493,38 @@ d("financial flows against PostgreSQL", () => {
 		expect(month).toBeDefined();
 		expect(month?.incomeMinor).toBe(beforeMonth?.incomeMinor);
 		expect(month?.expenseMinor).toBe(beforeMonth?.expenseMinor);
+	});
+
+	it("hides transfer categories without dropping unclassified bookings from the count or sum", async () => {
+		const transfer = await findCategoryBySlug(userId, "transfers");
+		expect(transfer).toBeDefined();
+		const q = "Filterprobe";
+		await insertTransactions(
+			userId,
+			giroId,
+			[
+				{
+					bookingDate: today,
+					amountMinor: -300,
+					description: `${q} Umbuchung`,
+					categoryId: transfer?.id,
+				},
+				{ bookingDate: today, amountMinor: -100, description: `${q} Einkauf` },
+			],
+			{ importSource: "test" },
+		);
+		const filter = { q, limit: 50, offset: 0, sort: "date_desc" } as const;
+		expect(await listTransactions(userId, filter)).toMatchObject({
+			total: 2,
+			sumMinor: -400,
+		});
+		expect(
+			await listTransactions(userId, { ...filter, includeTransfers: false }),
+		).toMatchObject({
+			total: 1,
+			sumMinor: -100,
+			rows: [{ categoryId: null, amountMinor: -100 }],
+		});
 	});
 
 	it("manual categorisation survives rule re-application and can spawn a rule", async () => {

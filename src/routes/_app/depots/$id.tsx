@@ -362,7 +362,7 @@ function DepotDetail() {
 								<TableRow>
 									<TableHead>Zeitpunkt</TableHead>
 									<TableHead>Art</TableHead>
-									<TableHead>Wertpapier / Referenz</TableHead>
+									<TableHead>Wertpapier</TableHead>
 									<TableHead className="text-right">Stückzahl</TableHead>
 									<TableHead className="text-right">Betrag</TableHead>
 									<TableHead className="text-right">Gebühr / Steuer</TableHead>
@@ -386,10 +386,11 @@ function DepotDetail() {
 											<span className="block break-words">
 												{transaction.instrumentName ?? "—"}
 											</span>
-											<span className="block font-mono text-[11px] text-text-muted">
-												{transaction.isin ??
-													`Referenz ···${transaction.sourceId.slice(-8)}`}
-											</span>
+											{transaction.isin ? (
+												<span className="block font-mono text-[11px] text-text-muted">
+													{transaction.isin}
+												</span>
+											) : null}
 										</TableCell>
 										<TableCell
 											label="Stückzahl"

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { BalanceActionsDialog } from "@/components/balance-actions";
@@ -72,8 +72,7 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 	const [selection, setSelected] = useState(highlight);
 	const selected =
 		rows.find((row) => row.id === selection)?.id ??
-		rows.find((row) => row.isActive)?.id ??
-		rows[0]?.id;
+		rows.find((row) => row.isActive)?.id;
 	const { data: detail } = useQuery({
 		...orpc.receivables.get.queryOptions({ input: { id: selected ?? "" } }),
 		enabled: Boolean(selected),
@@ -84,10 +83,9 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 			onError: reportError,
 		}),
 	);
-	const provisional = rows.filter((row) => row.sourceStatus !== "confirmed");
-	const { open, settled } = splitSettled(
-		rows.filter((row) => row.sourceStatus === "confirmed"),
-	);
+	const { open: active, settled } = splitSettled(rows);
+	const provisional = active.filter((row) => row.sourceStatus !== "confirmed");
+	const open = active.filter((row) => row.sourceStatus === "confirmed");
 	const hasInactive = settled.some(
 		(row) => receivableStatus(row) === "inaktiv",
 	);
@@ -111,9 +109,15 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 				key={row.id}
 				title={row.debtorName}
 				meta={[
-					status === "offen" || status === "beglichen" ? null : status,
+					status === "erledigt" && row.settledAt
+						? `erledigt am ${f.date(row.settledAt, "short")}`
+						: status === "offen" || status === "beglichen"
+							? null
+							: status,
 					row.name !== DEFAULT_NAME ? row.name : null,
-					row.dueDate ? `fällig ${f.date(row.dueDate, "short")}` : null,
+					row.isActive && row.dueDate
+						? `fällig ${f.date(row.dueDate, "short")}`
+						: null,
 					status === "beglichen" && row.settledAt
 						? `beglichen ${f.date(row.settledAt, "short")}`
 						: status === "beglichen"
@@ -200,7 +204,7 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 						<Card>
 							<EmptyState
 								title={
-									hasInactive
+									settled.some((row) => receivableStatus(row) !== "beglichen")
 										? "Keine offenen Forderungen"
 										: settled.length
 											? "Alles beglichen"
@@ -231,7 +235,7 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 						</Card>
 					))}
 					<SettledGroup
-						label={hasInactive ? "Inaktive Forderungen" : undefined}
+						label={hasInactive ? "Erledigt und inaktiv" : undefined}
 						count={settled.length}
 					>
 						{settled.map(renderRow)}
@@ -312,6 +316,7 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 				<ReceivableActions
 					row={actingRow}
 					onClose={() => setActing(null)}
+					onFinished={() => setSelected(undefined)}
 					onEdit={() => {
 						setActing(null);
 						setEditing(actingRow);
@@ -345,17 +350,31 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 function ReceivableActions({
 	row,
 	onClose,
+	onFinished,
 	onEdit,
 }: {
 	row: Row;
 	onClose: () => void;
 	onEdit: () => void;
+	onFinished: () => void;
 }) {
 	const invalidate = useInvalidateAll();
 	const f = useFormat();
 	const { data: detail } = useQuery(
 		orpc.receivables.get.queryOptions({ input: { id: row.id } }),
 	);
+	const finish = useMutation(
+		orpc.receivables.finish.mutationOptions({
+			onSuccess: async () => {
+				onClose();
+				onFinished();
+				await invalidate();
+				toast.success("Forderung erledigt");
+			},
+			onError: reportError,
+		}),
+	);
+	const status = receivableStatus(row);
 	const record = useMutation(
 		orpc.receivables.recordBalance.mutationOptions({ onError: reportError }),
 	);
@@ -367,14 +386,38 @@ function ReceivableActions({
 	return (
 		<BalanceActionsDialog
 			title={row.debtorName}
+			extraActions={
+				row.isActive && row.sourceStatus !== "confirmed"
+					? [
+							{
+								icon: Check,
+								label: "Als erledigt markieren",
+								detail: "Ohne Rückzahlung abschließen",
+								onClick: () => {
+									if (
+										!finish.isPending &&
+										confirm(
+											"Forderung endgültig abschließen? Auch eine spätere Buchung öffnet sie nicht wieder.",
+										)
+									)
+										finish.mutate({ id: row.id });
+								},
+							},
+						]
+					: undefined
+			}
 			subtitle={
-				row.sourceStatus === "pending"
-					? "Vorgemerkt · noch nicht im Vermögen"
-					: row.sourceStatus === "cancelled"
-						? "Zahlung weggefallen · nicht im Vermögen"
-						: row.name !== DEFAULT_NAME
-							? row.name
-							: undefined
+				status === "erledigt" && row.settledAt
+					? `Erledigt am ${f.date(row.settledAt)}.`
+					: status === "inaktiv"
+						? "Inaktiv"
+						: row.sourceStatus === "pending"
+							? "Vorgemerkt · noch nicht im Vermögen"
+							: row.sourceStatus === "cancelled"
+								? "Zahlung weggefallen · nicht im Vermögen"
+								: row.name !== DEFAULT_NAME
+									? row.name
+									: undefined
 			}
 			currency={row.currency}
 			balanceMinor={row.currentBalanceMinor}

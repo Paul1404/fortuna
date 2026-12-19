@@ -158,9 +158,10 @@ export function liquidityStructure(input: LiquidityInput): LiquidityStructure {
 
 	for (const depot of breakdown.providerBreakdown) {
 		const href = `/depots/${depot.accountId}`;
+		const label = depot.label ?? depot.provider;
 		push({
 			id: `depot-cash:${depot.accountId}`,
-			name: `${depot.provider} Guthaben`,
+			name: `Guthaben (${label})`,
 			tier: "now",
 			valueMinor: depot.cashMinor,
 			availableFrom: null,
@@ -174,7 +175,7 @@ export function liquidityStructure(input: LiquidityInput): LiquidityStructure {
 		);
 		push({
 			id: `depot:${depot.accountId}`,
-			name: `${depot.provider} Wertpapiere`,
+			name: `Wertpapiere (${label})`,
 			tier: "exchange",
 			valueMinor: depot.investmentsMinor - remainder,
 			availableFrom: null,
@@ -183,7 +184,7 @@ export function liquidityStructure(input: LiquidityInput): LiquidityStructure {
 		});
 		push({
 			id: `depot-other:${depot.accountId}`,
-			name: `${depot.provider} Restwert`,
+			name: `Restwert (${label})`,
 			tier: "otherDepot",
 			valueMinor: remainder,
 			availableFrom: null,

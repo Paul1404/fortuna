@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import * as v from "valibot";
 import { todayIso } from "@/domain/dates";
 import { ReceivableUpdate } from "@/lib/schemas";
@@ -117,6 +117,28 @@ export async function updateReceivable(
 		.returning();
 	if (!row)
 		throw new ORPCError("NOT_FOUND", { message: "Forderung nicht gefunden" });
+	return row;
+}
+
+/** Close a provisional claim without recording a repayment or changing the debit. */
+export async function finishReceivable(userId: string, id: string) {
+	const [row] = await db
+		.update(receivables)
+		.set({ isActive: false, settledAt: todayIso() })
+		.where(
+			and(
+				eq(receivables.userId, userId),
+				eq(receivables.id, id),
+				eq(receivables.isActive, true),
+				inArray(receivables.sourceStatus, ["pending", "cancelled"]),
+			),
+		)
+		.returning();
+	if (!row)
+		throw new ORPCError("CONFLICT", {
+			message:
+				"Die Forderung hat sich geändert. Bitte laden Sie die Seite neu.",
+		});
 	return row;
 }
 
@@ -266,6 +288,7 @@ export async function confirmTransactionReceivable(
 				eq(receivables.userId, userId),
 				eq(receivables.sourceTransactionId, transactionId),
 				eq(receivables.sourceStatus, "pending"),
+				eq(receivables.isActive, true),
 			),
 		)
 		.for("update");

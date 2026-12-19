@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { toCsv } from "@/domain/csv";
 import { minorToDecimalString } from "@/domain/money";
 import { optimizationSavings } from "@/domain/optimization";
+import { receivableStatus } from "@/domain/settlement";
 import { db } from "@/server/db";
 import {
 	accounts,
@@ -198,6 +199,7 @@ export async function exportReceivablesCsv(userId: string): Promise<string> {
 			"aktiv",
 			"beglichen_am",
 			"notizen",
+			"erledigt_am",
 		],
 		...rows.map(({ receivable, balance }) => [
 			receivable.id,
@@ -208,7 +210,9 @@ export async function exportReceivablesCsv(userId: string): Promise<string> {
 			receivable.originalAmountMinor === null
 				? null
 				: minorToDecimalString(receivable.originalAmountMinor),
-			minorToDecimalString(receivable.currentBalanceMinor),
+			receivableStatus(receivable) === "erledigt"
+				? null
+				: minorToDecimalString(receivable.currentBalanceMinor),
 			receivable.balanceAsOf,
 			receivable.interestRateBps === null
 				? null
@@ -222,8 +226,11 @@ export async function exportReceivablesCsv(userId: string): Promise<string> {
 			balance?.date ?? null,
 			balance ? minorToDecimalString(balance.balanceMinor) : null,
 			receivable.isActive ? "ja" : "nein",
-			receivable.settledAt,
+			receivableStatus(receivable) === "beglichen"
+				? receivable.settledAt
+				: null,
 			receivable.notes,
+			receivableStatus(receivable) === "erledigt" ? receivable.settledAt : null,
 		]),
 	]);
 }

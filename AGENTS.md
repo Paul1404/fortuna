@@ -308,6 +308,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   `docs/integrations/scalable-capital.md`.
 - The Scalable depot shown under Konten is a read-only view of selected
   `investment_source_accounts`, never a duplicate row in `accounts`. Its
+  labels come from `scalableDepotLabels` using the selected rows. Keep legacy
+  sources outside that numbering and provider IDs out of display names. Its
   holdings and paginated broker activity come from the existing source tables;
   only the source snapshot contributes to net worth. Keep broker transactions
   separate from bank cashflow. Scalable's overview may report aggregate crypto
@@ -418,6 +420,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   independently paginated lists. Broker activity is not added to bank cashflow
   or bank transaction sums; date and direction filters may cover both, while
   bank-specific filters exclude the broker list visibly.
+- On Umsätze, "Umbuchungen ausblenden" excludes paired bookings and
+  transfer categories even without a counterpart. Keep uncategorised,
+  unpaired rows in the result. Apply the same predicate to rows, count and sum.
+  If a page disappears, correct only the affected pager in the URL.
 - "Anlegen" (`src/domain/capital-advice.ts`, `planInvestment`) is the
   waterfall: reserve, a dip the forecast sees below it, the split's cash
   share (the reserve counts towards it), then buys by each class's gap to
@@ -888,6 +894,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   Repayment history may be written only for confirmed claims. Metadata edits
   must never set isActive or settledAt. Older inactive rows can still carry
   a positive amount. Only a confirmed zero balance means settled.
+  An inactive claim with settledAt otherwise means Erledigt. Session-only
+  receivables.finish closes pending or cancelled claims without balance history.
+  Split inactive rows before checking source status. Only active pending claims
+  can follow a bank booking into confirmed balances.
 - Enable Banking CNCL and RJCT transactions are dropped at mapping; only BOOK
   is booked. A provider pending row is deleted only under
   `unreportedPendingIds` (`src/domain/pending.ts`), and the read reaches back

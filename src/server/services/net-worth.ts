@@ -6,7 +6,10 @@ import {
 	monthRange,
 	todayIso,
 } from "@/domain/dates";
-import { preferredSourceAccounts } from "@/domain/investment-source";
+import {
+	preferredSourceAccounts,
+	scalableDepotLabels,
+} from "@/domain/investment-source";
 import {
 	assetCategoryLabel,
 	computeNetWorth,
@@ -281,9 +284,11 @@ function snapshotInputAt(data: Loaded, date: string): NetWorthInput {
 						(accountId) =>
 							data.providerPositionRows.some((p) => p.accountId === accountId),
 					);
+					const labels = scalableDepotLabels(eligible);
 					return eligible.map((a) => ({
 						id: a.id,
 						provider: "Scalable Capital",
+						label: labels.get(a.id),
 						method: a.method,
 						linkedAccountId: a.linkedAccountId,
 						currency: a.currency,
@@ -536,10 +541,11 @@ export async function holdingsBreakdown(
 		});
 	}
 	for (const source of snapshot.providerBreakdown) {
+		const label = source.label ?? source.provider;
 		if (source.cashMinor > 0)
 			leaves.push({
 				key: `source-cash-${source.accountId}`,
-				label: "Scalable Capital · Guthaben",
+				label: `Guthaben (${label})`,
 				amountMinor: source.cashMinor,
 				group: "cash",
 				kind: "provider_cash",
@@ -551,7 +557,10 @@ export async function holdingsBreakdown(
 			if (amountMinor > 0)
 				leaves.push({
 					key: `source-pos-${p.id}`,
-					label: p.instrumentName,
+					label:
+						snapshot.providerBreakdown.length > 1
+							? `${p.instrumentName} (${label})`
+							: p.instrumentName,
 					amountMinor,
 					group: "investments",
 					kind: "provider_position",
@@ -571,9 +580,7 @@ export async function holdingsBreakdown(
 				conv(row.cryptoValueMinor, row.currency) === source.unallocatedMinor;
 			leaves.push({
 				key: `source-rest-${source.accountId}`,
-				label: crypto
-					? `${source.provider} · Krypto`
-					: `${source.provider} · Ohne Einzelposition`,
+				label: crypto ? `Krypto (${label})` : `Ohne Einzelposition (${label})`,
 				amountMinor: source.unallocatedMinor,
 				group: "investments",
 				kind: "provider_position",

@@ -700,6 +700,11 @@ export const router = {
 	},
 
 	receivables: {
+		finish: mutation
+			.input(IdInput)
+			.handler(({ context, input }) =>
+				receivablesSvc.finishReceivable(context.user.id, input.id),
+			),
 		fromTransaction: mutation
 			.input(TransactionReceivableInput)
 			.handler(({ context, input }) =>
