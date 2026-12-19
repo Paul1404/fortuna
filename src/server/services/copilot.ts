@@ -751,7 +751,7 @@ export async function verifyCopilotAuthGeneration() {
 
 async function persistAuthentication(
 	userId: string,
-	account: { email?: string | null; planType?: string | null },
+	account: { email?: string | null; planType?: string | null } | null,
 	expectedGeneration: bigint,
 	expectedCredentialVersion: string | null,
 ) {
@@ -764,9 +764,12 @@ async function persistAuthentication(
 		!authConnectionUsable(current)
 	)
 		return false;
+	// An isolated turn cannot complete a device login.
+	if (!account && current.status !== "active") return true;
 	const auth = await readFile(AUTH_FILE, "utf8");
 	if (Buffer.byteLength(auth) > MAX_AUTH_BYTES)
 		throw new Error("OpenAI-Anmeldung ist zu groß");
+	if (!account && !JSON.parse(auth)?.tokens) return false;
 	if (current.encryptedSecret) {
 		try {
 			if (
@@ -783,7 +786,9 @@ async function persistAuthentication(
 	const [updated] = await db
 		.update(externalConnections)
 		.set({
-			providerConnectionId: account.planType ?? "chatgpt",
+			providerConnectionId: account
+				? (account.planType ?? "chatgpt")
+				: current.providerConnectionId,
 			clientId: null,
 			status: "active",
 			encryptedSecret,
@@ -795,7 +800,9 @@ async function persistAuthentication(
 				eq(externalConnections.userId, userId),
 				eq(externalConnections.provider, PROVIDER),
 				eq(externalConnections.copilotAuthGeneration, expectedGeneration),
-				inArray(externalConnections.status, ["pending", "active"]),
+				account
+					? inArray(externalConnections.status, ["pending", "active"])
+					: eq(externalConnections.status, "active"),
 				current.encryptedSecret
 					? eq(externalConnections.encryptedSecret, current.encryptedSecret)
 					: isNull(externalConnections.encryptedSecret),
@@ -2471,6 +2478,8 @@ async function isolatedTurnWithLock(
 		throw error;
 	}
 
+	const generation = singletonGeneration;
+	const version = singletonCredentialVersion;
 	const text = await new Promise<string>((resolve, reject) => {
 		let answer = "";
 		let turnId: string | null = null;
@@ -2559,6 +2568,19 @@ async function isolatedTurnWithLock(
 				activeTurns.delete(userId);
 				reject(error);
 			});
+	}).finally(async () => {
+		// App Server can rotate credentials even when the turn fails. Save them
+		// under the operation lock without requesting another refresh or starting login.
+		if (generation === null || !version || client !== singletonClient) return;
+		try {
+			if (!(await persistAuthentication(userId, null, generation, version)))
+				await dropLocalClient(userId, generation, version);
+		} catch (error) {
+			logger.warn("Copilot authentication refresh failed", {
+				event: "copilot.auth.refresh_failed",
+				errorClass: copilotErrorClass(error),
+			});
+		}
 	});
 	return { threadId: thread, text };
 }

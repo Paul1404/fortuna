@@ -382,8 +382,11 @@ describe("Copilot App Server lifecycle", () => {
 				),
 			).toBe(true),
 		);
+		const interrupted = expect(turn).rejects.toThrow(
+			"Herr Körner hat nicht geantwortet",
+		);
 		await expect(resetCopilotChat("owner")).resolves.toBeUndefined();
-		await expect(turn).rejects.toThrow("Herr Körner hat nicht geantwortet");
+		await interrupted;
 		expect(
 			children[0]?.requests.some(
 				(request) => request.method === "turn/interrupt",
@@ -789,6 +792,56 @@ describe("Copilot App Server lifecycle", () => {
 		).toBe(true);
 	});
 
+	it.each(["completed", "failed"])(
+		"persists rotated credentials before releasing a %s isolated turn",
+		async (status) => {
+			dbState.connection = {
+				userId: "owner",
+				provider: "openai-chatgpt",
+				status: "active",
+				encryptedSecret: "encrypted-before-test",
+				copilotAuthGeneration: 50n,
+			};
+			fileState.authFileContents = '{"tokens":"rotated-test-value"}';
+			script = (request, server) => {
+				if (request.method === "account/read")
+					server.reply(request.id, { account: { type: "chatgpt" } });
+				else answering("[]", status)(request, server);
+			};
+			const turn = isolatedTurn("owner", { instructions: "x", prompt: "a" });
+			if (status === "failed") await expect(turn).rejects.toThrow();
+			else await expect(turn).resolves.toMatchObject({ text: "[]" });
+			expect(dbState.connection).toMatchObject({
+				copilotAuthGeneration: 50n,
+				encryptedSecret: encodedAuth(fileState.authFileContents),
+			});
+			expect(
+				children[0].requests.some((r) => r.params.refreshToken === true),
+			).toBe(false);
+		},
+	);
+	it("keeps a newer credential when an isolated turn completes late", async () => {
+		dbState.connection = {
+			userId: "owner",
+			provider: "openai-chatgpt",
+			status: "active",
+			encryptedSecret: "encrypted-before-test",
+			copilotAuthGeneration: 50n,
+		};
+		fileState.authFileContents = '{"tokens":"stale-test-value"}';
+		script = (request, server) => {
+			if (request.method === "turn/start")
+				dbState.connection = {
+					...dbState.connection,
+					encryptedSecret: "other-replica",
+				};
+			answering("[]")(request, server);
+		};
+		await isolatedTurn("owner", { instructions: "x", prompt: "a" });
+		expect(dbState.connection?.encryptedSecret).toBe("other-replica");
+		expect(dbState.updateCalls).toBe(0);
+		expect(children[0].killed).toBe(true);
+	});
 	it("keeps the generation stable during normal token refresh", async () => {
 		dbState.connection = {
 			userId: "owner",

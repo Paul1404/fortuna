@@ -352,3 +352,42 @@ it("stops scheduled MCP reads after access is denied and never uses trading cred
 	await runAutomation(userId);
 	expect(reads).toHaveLength(2);
 });
+
+it.each([
+	["inventory", "invalid_grant", "error"],
+	["refresh", "temporarily_unavailable", "error"],
+	["refresh", "server_error", "error"],
+	["refresh", "invalid_grant", "expired"],
+	["refresh", "invalid_client", "expired"],
+	["refresh", "unknown", "expired"],
+])("handles Remise %s HTTP 400 (%s) as %s", async (stage, error, expected) => {
+	await db.insert(externalConnections).values({
+		userId,
+		provider: "remise",
+		status: "active",
+		clientId: "test",
+		encryptedSecret: encryptSecret(
+			JSON.stringify({
+				kind: "token",
+				accessToken: "fixture",
+				refreshToken: "fixture",
+				expiresAt: stage === "refresh" ? 0 : Date.now() + 3600000,
+			}),
+		),
+	});
+	const request = vi.fn(async () =>
+		Response.json(
+			{ error, error_description: "private detail" },
+			{ status: 400 },
+		),
+	);
+	vi.stubGlobal("fetch", request);
+	await expect(syncRemiseConnection(userId)).rejects.toThrow("HTTP 400");
+	const row = await db.query.externalConnections.findFirst({
+		where: eq(externalConnections.userId, userId),
+	});
+	expect(row?.status).toBe(expected);
+	expect(row?.lastError).not.toContain("private detail");
+	await expect(syncRemiseConnection(userId)).rejects.toThrow();
+	expect(request).toHaveBeenCalledTimes(expected === "error" ? 2 : 1);
+});
