@@ -10,6 +10,7 @@ import { logger } from "@/server/logger";
 import { EnableBankingApiError } from "@/server/providers/bank/enable-banking-client";
 import type { PsuPresence } from "@/server/providers/bank/psu-presence";
 import {
+	canRenewBankConsent,
 	ENABLE_BANKING_RATE_LIMIT_RETRY_MS,
 	EnableBankingSyncError,
 	hasEnableBankingAccounts,
@@ -31,6 +32,7 @@ export type ConnectionRow = Omit<
 > & {
 	accountCount: number;
 	canSync: boolean;
+	canReconnect: boolean;
 };
 
 // Nothing but the owner's own browser starts a sync, so a read carrying PSU
@@ -117,6 +119,7 @@ function publicRow(c: BankConnection, accountCount: number): ConnectionRow {
 	} = c;
 	return {
 		...rest,
+		canReconnect: canRenewBankConsent(c),
 		accountCount,
 		canSync:
 			c.status !== "pending" &&

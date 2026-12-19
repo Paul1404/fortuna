@@ -546,6 +546,12 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   `providerAccountName` names it after the institution and only adds the
   product, the account type or a reference suffix when another account would
   otherwise carry the same name.
+  `connections.reconnect` renews an expired Enable Banking row under its
+  connection lock. Keep it expired and retryable until session exchange.
+  Each retry replaces the callback state. Clear session-specific account UIDs
+  only when activating the new session, in the same fenced transaction.
+  A linked account with no UID awaits a stable match. Retain its history and
+  report incomplete coverage instead of guessing when a reference is missing.
   Account UIDs are session-specific: when consent is renewed, match an existing
   Enable Banking account by `accounts.provider_account_ref` and currency before
   creating another account, and never let an older session reclaim it. That

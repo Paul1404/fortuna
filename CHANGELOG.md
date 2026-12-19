@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.67.1 - 2026-12-19
+
+- Mit „Erneut verbinden“ öffnen Sie bei einer abgelaufenen Bankfreigabe direkt die Anmeldung Ihrer Bank. Konten und bisherige Umsätze bleiben erhalten. Nach einem Abbruch können Sie es an derselben Stelle erneut versuchen.
+
 ## 0.67.0 - 2026-12-19
 
 - Hr. Körner ordnet neue und bisher offene Buchungen automatisch zu. Nach Ihren Regeln und bisherigen Entscheidungen nutzt er bei bestehender Verbindung die KI. Unklare Fälle bleiben unter Umsätze offen.
