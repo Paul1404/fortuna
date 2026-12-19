@@ -1,3 +1,4 @@
+import { type ContractLifecycleInput, contractIsCosting } from "./contract";
 import { addDays, daysBetween } from "./dates";
 import { type Frequency, occurrencesBetween } from "./recurring";
 
@@ -31,6 +32,7 @@ export type ForecastRecurring = {
 	 * cancelled for December still drained the balance in the following June.
 	 */
 	endsAfter?: string | null;
+	contracts?: readonly ContractLifecycleInput[];
 };
 
 export type ScheduledItem = {
@@ -133,6 +135,13 @@ export function buildForecast(input: ForecastInput): ForecastResult {
 			dates.unshift(input.startDate);
 		}
 		for (const date of dates) {
+			// A replacement contract can leave a gap or overlap the old one.
+			// Check the original cadence once per date, including catch-up.
+			if (
+				r.contracts?.length &&
+				!r.contracts.some((contract) => contractIsCosting(contract, date))
+			)
+				continue;
 			events.push({
 				date,
 				name: r.name,

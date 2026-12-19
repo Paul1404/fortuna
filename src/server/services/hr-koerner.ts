@@ -19,10 +19,7 @@ import {
 	monthRange,
 	todayIso,
 } from "@/domain/dates";
-import {
-	monthlyFixedCostSeries,
-	payrollRecurringIds,
-} from "@/domain/fixed-costs";
+import { monthlyFixedCostSeries } from "@/domain/fixed-costs";
 import {
 	detectFinancialObservations,
 	estimateGoalDelayDays,
@@ -46,7 +43,7 @@ import {
 } from "@/server/db/schema";
 import { cashflowReport } from "./cashflow";
 import { currentNetWorth, netWorthAt, providerHistoryGap } from "./net-worth";
-import { listRecurring } from "./recurring";
+import { costingRecurring, type RecurringRow } from "./recurring";
 import { getSettings } from "./settings";
 
 export type FinancialProfile = {
@@ -188,7 +185,11 @@ export async function updateFinancialProfile(
  */
 export async function reserveFor(
 	userId: string,
-	known?: { profile?: FinancialProfile; baseCurrency?: string },
+	known?: {
+		profile?: FinancialProfile;
+		baseCurrency?: string;
+		recurring?: RecurringRow[];
+	},
 ): Promise<Reserve> {
 	const today = todayIso();
 	const [profile, baseCurrency, cashflow, first, recurring] = await Promise.all(
@@ -202,7 +203,7 @@ export async function reserveFor(
 				.from(transactions)
 				.where(eq(transactions.userId, userId))
 				.then((rows) => rows[0]?.first ?? null),
-			listRecurring(userId),
+			known?.recurring ?? costingRecurring(userId, today),
 		],
 	);
 	const recurringMonthlyMinor = recurring
@@ -242,7 +243,6 @@ export async function fixedCostTrend(
 	baseCurrency: string,
 ): Promise<{
 	months: FixedCostTrendMonth[];
-	payrollPaymentIds: Set<string>;
 }> {
 	const [firstBooking, contractRows, paymentRows] = await Promise.all([
 		db
@@ -279,15 +279,14 @@ export async function fixedCostTrend(
 			.from(recurringPayments)
 			.where(eq(recurringPayments.userId, userId)),
 	]);
-	const payrollPaymentIds = payrollRecurringIds(contractRows);
 	const lastFull = endOfMonth(addMonths(today, -1));
-	if (!firstBooking) return { months: [], payrollPaymentIds };
+	if (!firstBooking) return { months: [] };
 	const firstFull = addMonths(`${firstBooking.slice(0, 7)}-01`, 1);
 	const from =
 		firstFull > addMonths(`${lastFull.slice(0, 7)}-01`, -(TREND_MONTHS - 1))
 			? firstFull
 			: addMonths(`${lastFull.slice(0, 7)}-01`, -(TREND_MONTHS - 1));
-	if (from > lastFull) return { months: [], payrollPaymentIds };
+	if (from > lastFull) return { months: [] };
 	const months = monthRange(from, lastFull);
 
 	const outflows = paymentRows.filter(
@@ -354,7 +353,6 @@ export async function fixedCostTrend(
 			fixedCostsMinor: row.fixedCostsMinor,
 			incomeMinor: income.get(row.month) ?? 0,
 		})),
-		payrollPaymentIds,
 	};
 }
 
@@ -485,7 +483,7 @@ async function performReview(userId: string, force: boolean) {
 			getFinancialProfile(userId),
 			getSettings(userId),
 			currentNetWorth(userId),
-			listRecurring(userId),
+			costingRecurring(userId, today),
 			db
 				.select({
 					id: transactions.id,
@@ -510,6 +508,7 @@ async function performReview(userId: string, force: boolean) {
 		]);
 		const [reserve, trend] = await Promise.all([
 			reserveFor(userId, {
+				recurring,
 				profile,
 				baseCurrency: settings.baseCurrency,
 			}),
@@ -522,11 +521,7 @@ async function performReview(userId: string, force: boolean) {
 			reserveMinor: reserve.reserveMinor,
 			profile,
 			transactions: txRows,
-			// Paid by the employer through the salary: nothing to warn about
-			// before it lands, because it never lands on the account.
-			recurring: recurring.filter(
-				(row) => !trend.payrollPaymentIds.has(row.id),
-			),
+			recurring,
 			fixedCostTrend: trend.months,
 		});
 		const existing = await db

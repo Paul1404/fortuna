@@ -82,6 +82,30 @@ describe("Fixkosten", () => {
 			divergence: null,
 		});
 	});
+
+	it("keeps the agreed cost when the linked payment is switched off", () => {
+		const items = groupFixedCosts(
+			[{ ...payment, isActive: false }],
+			[contract],
+			[],
+		);
+		expect(items.filter((item) => item.counted)).toMatchObject([
+			{ key: "c:c1", monthlyMinor: -1299 },
+		]);
+		expect(items.find((item) => item.recurring)?.active).toBe(false);
+	});
+
+	it("shows both contracts but counts their shared charge once", () => {
+		const items = groupFixedCosts(
+			[payment],
+			[contract, { ...contract, id: "c2" }],
+			[],
+		);
+		expect(items).toHaveLength(2);
+		expect(items.filter((item) => item.counted)).toHaveLength(1);
+		expect(items.find((item) => item.sharedPayment)?.counted).toBe(false);
+	});
+
 	it("ends the payment with its contract", () => {
 		const [item] = groupFixedCosts(
 			[payment],
