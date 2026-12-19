@@ -12,7 +12,9 @@ import {
 	isNull,
 	lte,
 	ne,
+	notInArray,
 	or,
+	type SQL,
 	sql,
 } from "drizzle-orm";
 import type { BankTransactionDetails } from "@/domain/bank-transaction-details";
@@ -75,14 +77,14 @@ function toRow(r: {
 }
 
 function filterConditions(userId: string, f: TransactionFilterInput) {
-	const c = [eq(transactions.userId, userId)];
+	const c: (SQL | undefined)[] = [eq(transactions.userId, userId)];
 	if (f.accountId) c.push(eq(transactions.accountId, f.accountId));
 	if (f.categoryId) {
 		c.push(
 			or(
 				eq(transactions.categoryId, f.categoryId),
 				sql`${transactions.categoryId} in (select id from ${categories} where parent_id = ${f.categoryId})`,
-			) as ReturnType<typeof eq>,
+			),
 		);
 	}
 	if (f.uncategorised) c.push(isNull(transactions.categoryId));
@@ -91,7 +93,24 @@ function filterConditions(userId: string, f: TransactionFilterInput) {
 	if (f.direction === "inflow") c.push(gte(transactions.amountMinor, 0));
 	if (f.direction === "outflow") c.push(lte(transactions.amountMinor, -1));
 	if (f.includeTransfers === false)
-		c.push(isNull(transactions.transferGroupId));
+		c.push(
+			isNull(transactions.transferGroupId),
+			or(
+				isNull(transactions.categoryId),
+				notInArray(
+					transactions.categoryId,
+					db
+						.select({ id: categories.id })
+						.from(categories)
+						.where(
+							and(
+								eq(categories.userId, userId),
+								eq(categories.kind, "transfer"),
+							),
+						),
+				),
+			),
+		);
 	if (f.recurringPaymentId)
 		c.push(eq(transactions.recurringPaymentId, f.recurringPaymentId));
 	if (f.merchantId) c.push(eq(transactions.merchantId, f.merchantId));
@@ -104,7 +123,7 @@ function filterConditions(userId: string, f: TransactionFilterInput) {
 				ilike(transactions.merchantName, pattern),
 				ilike(transactions.counterpartyName, pattern),
 				ilike(transactions.notes, pattern),
-			) as ReturnType<typeof eq>,
+			),
 		);
 	}
 	return and(...c);

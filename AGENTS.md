@@ -420,6 +420,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   independently paginated lists. Broker activity is not added to bank cashflow
   or bank transaction sums; date and direction filters may cover both, while
   bank-specific filters exclude the broker list visibly.
+- On Umsätze, "Umbuchungen ausblenden" excludes paired bookings and
+  transfer categories even without a counterpart. Keep uncategorised,
+  unpaired rows in the result. Apply the same predicate to rows, count and sum.
+  If a page disappears, correct only the affected pager in the URL.
 - "Anlegen" (`src/domain/capital-advice.ts`, `planInvestment`) is the
   waterfall: reserve, a dip the forecast sees below it, the split's cash
   share (the reserve counts towards it), then buys by each class's gap to

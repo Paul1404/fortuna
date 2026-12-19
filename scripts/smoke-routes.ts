@@ -204,6 +204,15 @@ async function main() {
 			await page.locator("#tx-to").waitFor();
 			await checkPhoneLayout(page, "Filter @320", failures);
 			await page.keyboard.press("Escape");
+			await page.goto(
+				`${BASE}/transactions?from=2099-12-31&page=2&brokerPage=2`,
+			);
+			await page.waitForURL(
+				({ searchParams }) =>
+					searchParams.get("from") === "2099-12-31" &&
+					!searchParams.has("page") &&
+					!searchParams.has("brokerPage"),
+			);
 		}
 		await page.setViewportSize({ width: 390, height: 844 });
 		const overflow = await page.evaluate(() => {

@@ -1495,6 +1495,38 @@ d("financial flows against PostgreSQL", () => {
 		expect(month?.expenseMinor).toBe(beforeMonth?.expenseMinor);
 	});
 
+	it("hides transfer categories without dropping unclassified bookings from the count or sum", async () => {
+		const transfer = await findCategoryBySlug(userId, "transfers");
+		expect(transfer).toBeDefined();
+		const q = "Filterprobe";
+		await insertTransactions(
+			userId,
+			giroId,
+			[
+				{
+					bookingDate: today,
+					amountMinor: -300,
+					description: `${q} Umbuchung`,
+					categoryId: transfer?.id,
+				},
+				{ bookingDate: today, amountMinor: -100, description: `${q} Einkauf` },
+			],
+			{ importSource: "test" },
+		);
+		const filter = { q, limit: 50, offset: 0, sort: "date_desc" } as const;
+		expect(await listTransactions(userId, filter)).toMatchObject({
+			total: 2,
+			sumMinor: -400,
+		});
+		expect(
+			await listTransactions(userId, { ...filter, includeTransfers: false }),
+		).toMatchObject({
+			total: 1,
+			sumMinor: -100,
+			rows: [{ categoryId: null, amountMinor: -100 }],
+		});
+	});
+
 	it("manual categorisation survives rule re-application and can spawn a rule", async () => {
 		const groceries = await findCategoryBySlug(userId, "groceries");
 		const rewe = (

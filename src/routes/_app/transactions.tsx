@@ -91,7 +91,13 @@ export const Route = createFileRoute("/_app/transactions")({
 				? true
 				: undefined,
 		transfers: raw.transfers === "hide" ? "hide" : undefined,
-		page: typeof raw.page === "number" && raw.page > 1 ? raw.page : undefined,
+		page:
+			typeof raw.page === "number" &&
+			Number.isSafeInteger(raw.page) &&
+			raw.page > 1 &&
+			Number.isSafeInteger((raw.page - 1) * PAGE)
+				? raw.page
+				: undefined,
 		brokerPage:
 			Number.isSafeInteger(Number(raw.brokerPage)) &&
 			Number(raw.brokerPage) > 1 &&
@@ -152,6 +158,10 @@ function toFilter(sp: Search) {
 		offset: ((sp.page ?? 1) - 1) * PAGE,
 		sort: sp.sort ?? "date_desc",
 	};
+}
+
+function lastPage(pages: number) {
+	return pages > 1 ? pages : undefined;
 }
 
 function TransactionsPage() {
@@ -240,6 +250,18 @@ function TransactionsPage() {
 		!search.recurringPaymentId &&
 		!search.q &&
 		!search.uncategorised;
+	useEffect(() => {
+		if (page <= pages && brokerPage <= brokerPages) return;
+		void navigate({
+			replace: true,
+			search: (prev) => ({
+				...prev,
+				page: pages < page ? lastPage(pages) : prev.page,
+				brokerPage:
+					brokerPages < brokerPage ? lastPage(brokerPages) : prev.brokerPage,
+			}),
+		});
+	}, [navigate, page, pages, brokerPage, brokerPages]);
 	const parents = categories.filter((c) => !c.parentId);
 	const categoryOptions = parents.flatMap((p) => [
 		p,
