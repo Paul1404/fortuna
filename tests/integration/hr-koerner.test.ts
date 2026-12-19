@@ -6,6 +6,7 @@ import { db, pool } from "@/server/db";
 import { user } from "@/server/db/auth-schema";
 import { financialObservations } from "@/server/db/schema";
 import { createAccount } from "@/server/services/accounts";
+import { createContract } from "@/server/services/contracts";
 import {
 	claimReviewRun,
 	estimatePurchaseImpact,
@@ -18,6 +19,7 @@ import {
 	updateFinancialProfile,
 	updateObservation,
 } from "@/server/services/hr-koerner";
+import { createRecurring } from "@/server/services/recurring";
 import { insertTransactions } from "@/server/services/transactions";
 
 const d =
@@ -223,6 +225,30 @@ d("Hr. Körner persistence against PostgreSQL", () => {
 		expect(reserve.basis).not.toBe("history");
 		expect(reserve.reserveMinor).toBe(500_000);
 		expect(reserve.binding).toBe("minimum");
+	});
+
+	it("excludes payroll and ended payments from the recurring reserve floor", async () => {
+		const before = await reserveFor(otherUserId);
+		for (const terms of [
+			{ status: "ended" },
+			{ paidVia: "payroll" },
+		] as const) {
+			const payment = await createRecurring(otherUserId, {
+				name: "Versicherung",
+				direction: "outflow",
+				currency: "EUR",
+				frequency: "monthly",
+				expectedAmountMinor: -500000,
+			});
+			await createContract(otherUserId, {
+				name: "Versicherung",
+				category: "insurance",
+				currency: "EUR",
+				recurringPaymentId: payment.id,
+				...terms,
+			});
+		}
+		expect(await reserveFor(otherUserId)).toEqual(before);
 	});
 
 	it("atomically claims an automatic review across concurrent callers", async () => {

@@ -158,6 +158,7 @@ function FixedCostsPage() {
 		(item) =>
 			(item.recurring || item.contract) &&
 			!item.viaPayroll &&
+			!item.sharedPayment &&
 			!counted.includes(item),
 	).length;
 	const subscriptions = counted
@@ -398,7 +399,7 @@ function FixedCostsPage() {
 					value={edit.value}
 					preset={edit.preset}
 					accounts={accounts}
-					recurring={recurring.filter((row) => row.isActive)}
+					recurring={recurring}
 					defaultCurrency={base}
 					onClose={() => setEdit(null)}
 				/>
@@ -523,7 +524,9 @@ function ItemTable({
 									</span>
 								) : !payment && contract && item.monthlyMinor !== null ? (
 									<span className="block text-[11px] text-text-muted">
-										laut Vertrag
+										{item.sharedPayment
+											? "in gemeinsamer Zahlung enthalten"
+											: "laut Vertrag"}
 									</span>
 								) : null}
 							</TableCell>

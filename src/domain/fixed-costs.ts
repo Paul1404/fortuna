@@ -109,6 +109,8 @@ export type FixedCostItem<
 	 * cost, and a contract paid through the salary never reaches the account.
 	 */
 	counted: boolean;
+	/** Another line already carries this contract's recurring payment. */
+	sharedPayment: boolean;
 	/** Paid by the employer through salary conversion ("über Gehalt"). */
 	viaPayroll: boolean;
 	/**
@@ -126,9 +128,14 @@ export function groupFixedCosts<
 	C extends FixedCostContract,
 	M extends FixedCostMission,
 >(recurring: R[], contracts: C[], missions: M[]): FixedCostItem<R, C, M>[] {
-	const recurringIds = new Set(recurring.map((row) => row.id));
+	// Switching off detection does not cancel the agreement. Keep its
+	// own cost visible and the disabled payment available for editing.
+	const recurringIds = new Set(
+		recurring.filter((row) => row.isActive).map((row) => row.id),
+	);
 	// A payment has one contract; a second contract naming the same payment
 	// keeps its own line rather than disappearing. A running one wins.
+	const payroll = payrollRecurringIds(contracts);
 	const contractFor = new Map<string, C>();
 	for (const contract of [...contracts].sort(
 		(a, b) => Number(a.phase === "ended") - Number(b.phase === "ended"),
@@ -175,7 +182,13 @@ export function groupFixedCosts<
 		const { recurring: payment, contract } = draft;
 		const attachedMissions = missionsFor.get(draft.key) ?? [];
 		const contractEnded = contract?.phase === "ended";
-		const viaPayroll = contract ? paidViaPayroll(contract) : false;
+		const sharedPayment =
+			!payment &&
+			!!contract?.recurringPaymentId &&
+			recurringIds.has(contract.recurringPaymentId);
+		const viaPayroll = payment
+			? payroll.has(payment.id)
+			: !!contract && paidViaPayroll(contract);
 		const active = payment
 			? payment.isActive && !contractEnded
 			: !contractEnded;
@@ -205,7 +218,8 @@ export function groupFixedCosts<
 			active,
 			monthlyMinor: active ? monthlyMinor : null,
 			currency: payment?.currency ?? contract?.currency ?? "EUR",
-			counted: active && monthlyMinor !== null && !viaPayroll,
+			counted: active && monthlyMinor !== null && !viaPayroll && !sharedPayment,
+			sharedPayment,
 			viaPayroll,
 			divergence:
 				payment?.currency === contract?.currency &&
@@ -230,6 +244,7 @@ export function groupFixedCosts<
 				mission.status === "dismissed" ? null : -mission.currentMonthlyMinor,
 			currency: mission.currency,
 			counted: false,
+			sharedPayment: false,
 			viaPayroll: false,
 			divergence: null,
 		});

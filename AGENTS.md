@@ -235,6 +235,11 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   recurring payment is active is skipped, or the same money is counted twice.
   A contract that cannot be projected is reported in `assumptions.contractGaps`
   with the reason, never dropped in silence.
+- Several contracts can share a recurring payment. Check each projected
+  date against the linked contracts with `contractIsCosting`. An open-ended
+  replacement keeps the payment running, gaps stay empty, and overlapping
+  agreements still produce one payment. Disabling a payment leaves the
+  contract and its link intact. Keep the current inactive option in the editor.
 - Contract and bookings answer different questions: the contract is what was
   agreed, the recurring payment what actually leaves the account. Show both
   where they diverge rather than picking one — a gap is usually a price rise

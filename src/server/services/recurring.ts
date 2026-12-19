@@ -10,7 +10,9 @@ import {
 	isNull,
 	sql,
 } from "drizzle-orm";
+import { contractIsCosting } from "@/domain/contract";
 import { addMonths, todayIso } from "@/domain/dates";
+import { payrollRecurringIds } from "@/domain/fixed-costs";
 import {
 	type DetectedRecurring,
 	detectRecurring,
@@ -23,6 +25,7 @@ import { db } from "@/server/db";
 import {
 	accounts,
 	categories,
+	contracts,
 	merchants,
 	type RecurringPayment,
 	recurringPayments,
@@ -590,12 +593,76 @@ export async function detectRecurringAfterImport(
 	}
 }
 
+export async function paymentContracts(userId: string) {
+	const contractRows = await db
+		.select({
+			id: contracts.id,
+			accountId: contracts.accountId,
+			linkedActive: recurringPayments.isActive,
+			name: contracts.name,
+			costMinor: contracts.costMinor,
+			currency: contracts.currency,
+			frequency: contracts.frequency,
+			recurringPaymentId: contracts.recurringPaymentId,
+			status: contracts.status,
+			startDate: contracts.startDate,
+			endDate: contracts.endDate,
+			cancellationDate: contracts.cancellationDate,
+			renewalDate: contracts.renewalDate,
+			noticePeriodDays: contracts.noticePeriodDays,
+			paidVia: contracts.paidVia,
+		})
+		.from(contracts)
+		.leftJoin(
+			recurringPayments,
+			and(
+				eq(recurringPayments.id, contracts.recurringPaymentId),
+				eq(recurringPayments.userId, userId),
+			),
+		)
+		.where(eq(contracts.userId, userId));
+	// A payment the owner entered for a contract paid through the salary is
+	// paid by the employer; it never leaves the account.
+	const payrollPaid = payrollRecurringIds(contractRows);
+	const byPayment = new Map<string, typeof contractRows>();
+	for (const contract of contractRows) {
+		const id = contract.recurringPaymentId;
+		if (!id) continue;
+		const linked = byPayment.get(id) ?? [];
+		linked.push(contract);
+		byPayment.set(id, linked);
+	}
+	return { contractRows, payrollPaid, byPayment };
+}
+
+export async function costingRecurring(
+	userId: string,
+	today: string,
+	atDueDate = false,
+) {
+	const [rows, { byPayment, payrollPaid }] = await Promise.all([
+		listRecurring(userId),
+		paymentContracts(userId),
+	]);
+	return rows.filter((row) => {
+		if (payrollPaid.has(row.id)) return false;
+		const linked = byPayment.get(row.id);
+		const date =
+			atDueDate && row.nextExpected && row.nextExpected > today
+				? row.nextExpected
+				: today;
+		return (
+			!linked || linked.some((contract) => contractIsCosting(contract, date))
+		);
+	});
+}
+
 export async function upcomingRecurring(
 	userId: string,
 	days = 30,
 ): Promise<(RecurringRow & { dueDate: string })[]> {
-	const rows = await listRecurring(userId);
 	const today = todayIso();
+	const rows = await costingRecurring(userId, today, true);
 	const horizon = addDaysIso(today, days);
 	return rows
 		.filter((r) => r.nextExpected && r.nextExpected <= horizon)

@@ -167,7 +167,7 @@ export function ContractDialog({
 	value: ContractRow | null;
 	preset?: ContractPreset;
 	accounts: { id: string; name: string }[];
-	recurring: { id: string; name: string }[];
+	recurring: { id: string; name: string; isActive: boolean }[];
 	defaultCurrency: string;
 	onClose: () => void;
 }) {
@@ -399,11 +399,17 @@ export function ContractDialog({
 							}
 						>
 							<option value="">Nicht verknüpft</option>
-							{recurring.map((item) => (
-								<option key={item.id} value={item.id}>
-									{item.name}
-								</option>
-							))}
+							{recurring
+								.filter(
+									(item) =>
+										item.isActive || item.id === value?.recurringPaymentId,
+								)
+								.map((item) => (
+									<option key={item.id} value={item.id}>
+										{item.name}
+										{item.isActive ? "" : " (inaktiv)"}
+									</option>
+								))}
 						</NativeSelect>
 					</Field>
 					<label className="flex items-start gap-2 text-sm text-text sm:col-span-2 pointer-coarse:min-h-11 pointer-coarse:items-center">

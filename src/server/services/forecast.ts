@@ -1,7 +1,6 @@
 import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
-import { contractCostsUntil, contractForecastEntry } from "@/domain/contract";
-import { addMonths, todayIso } from "@/domain/dates";
-import { payrollRecurringIds } from "@/domain/fixed-costs";
+import { contractForecastEntry, contractPhase } from "@/domain/contract";
+import { addDays, addMonths, todayIso } from "@/domain/dates";
 import {
 	buildForecast,
 	type ForecastRecurring,
@@ -13,10 +12,10 @@ import { db } from "@/server/db";
 import {
 	accounts,
 	categories,
-	contracts,
 	recurringPayments,
 	transactions,
 } from "@/server/db/schema";
+import { paymentContracts } from "./recurring";
 import { getSettings, loadFxTable } from "./settings";
 
 export type ForecastReport = ForecastResult & {
@@ -129,55 +128,38 @@ export async function cashflowForecast(
 		const anchor = anchorByAccount.get(row.accountId);
 		return !anchor || row.bookingDate > anchor;
 	});
-	// A recurring payment that pays a contract stops when that contract does.
-	// The contract is the only place the end date lives, and until now nothing
-	// outside /contracts read it.
-	const contractRows = await db
-		.select({
-			id: contracts.id,
-			name: contracts.name,
-			costMinor: contracts.costMinor,
-			currency: contracts.currency,
-			frequency: contracts.frequency,
-			recurringPaymentId: contracts.recurringPaymentId,
-			status: contracts.status,
-			startDate: contracts.startDate,
-			endDate: contracts.endDate,
-			cancellationDate: contracts.cancellationDate,
-			renewalDate: contracts.renewalDate,
-			noticePeriodDays: contracts.noticePeriodDays,
-			paidVia: contracts.paidVia,
-		})
-		.from(contracts)
-		.where(eq(contracts.userId, userId));
-	// A payment the owner entered for a contract paid through the salary is
-	// paid by the employer; it never leaves the account.
-	const payrollPaid = payrollRecurringIds(contractRows);
-	const contractEndByRecurring = new Map<string, string>();
-	for (const contract of contractRows) {
-		if (!contract.recurringPaymentId) continue;
-		const until = contractCostsUntil(contract);
-		if (!until) continue;
-		// Several contracts can point at one payment; the last one to stop wins.
-		const known = contractEndByRecurring.get(contract.recurringPaymentId);
-		if (!known || until > known)
-			contractEndByRecurring.set(contract.recurringPaymentId, until);
-	}
+	const { contractRows, payrollPaid, byPayment } =
+		await paymentContracts(userId);
+	const horizonEnd = addDays(today, horizonDays);
+	const projectedPayments = recurringRows.filter(({ r }) => {
+		if (payrollPaid.has(r.id)) return false;
+		const linked = byPayment.get(r.id);
+		return (
+			!linked ||
+			linked.some(
+				(contract) =>
+					contractPhase(contract, today) !== "ended" &&
+					(!contract.startDate || contract.startDate <= horizonEnd),
+			)
+		);
+	});
 	// A contract describes a payment detection can never infer: one or two
 	// bookings a year give no cadence. It is only added where no recurring
 	// payment already carries it, or the same money would be counted twice.
 	const contractEntries: ForecastRecurring[] = [];
 	const contractGaps: { name: string; reason: string }[] = [];
-	const activeRecurringIds = new Set(recurringRows.map(({ r }) => r.id));
 	for (const contract of contractRows) {
-		const result = contractForecastEntry({
-			...contract,
-			recurringPaymentId:
-				contract.recurringPaymentId &&
-				activeRecurringIds.has(contract.recurringPaymentId)
-					? contract.recurringPaymentId
-					: null,
-		});
+		// An active payment outside the selected accounts must not return
+		// as a standalone contract. Inactive payments leave the agreement in force.
+		if (
+			contract.linkedActive ||
+			(contract.accountId && !ids.includes(contract.accountId))
+		)
+			continue;
+		const result = contractForecastEntry(
+			{ ...contract, recurringPaymentId: null },
+			today,
+		);
 		if (!result) continue;
 		if ("gap" in result) {
 			contractGaps.push({ name: contract.name, reason: result.gap });
@@ -235,8 +217,7 @@ export async function cashflowForecast(
 		startDate: today,
 		horizonDays,
 		openingBalanceMinor: opening,
-		recurring: recurringRows
-			.filter(({ r }) => !payrollPaid.has(r.id))
+		recurring: projectedPayments
 			.map<ForecastRecurring>(({ r, categoryName }) => ({
 				id: r.id,
 				name: r.name,
@@ -249,7 +230,7 @@ export async function cashflowForecast(
 				typicalDay: r.typicalDay,
 				isActive: r.isActive,
 				categoryName: categoryName ?? null,
-				endsAfter: contractEndByRecurring.get(r.id) ?? null,
+				contracts: byPayment.get(r.id),
 			}))
 			.concat(contractEntries),
 		scheduled: pending.map((p) => ({
@@ -277,7 +258,7 @@ export async function cashflowForecast(
 			irregularMonthlyStdMinor: Math.round(irregular.monthlyStdMinor),
 			historyFrom,
 			historyTo: today,
-			recurringCount: recurringRows.length,
+			recurringCount: projectedPayments.length,
 			scheduledCount: pending.length,
 		},
 	};

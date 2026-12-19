@@ -19,6 +19,7 @@ import {
 	detectRecurringAfterImport,
 	linkTransactionToRecurring,
 	runRecurringDetection,
+	upcomingRecurring,
 	updateRecurring,
 } from "@/server/services/recurring";
 import { insertTransactions } from "@/server/services/transactions";
@@ -285,6 +286,124 @@ d("recurring detection with the owner's own payments", () => {
 		for (const date of dates)
 			expect(Number(date.slice(8))).toBe(Math.min(typical, daysInMonth(date)));
 		await db.delete(recurringPayments).where(eq(recurringPayments.id, rent.id));
+	});
+
+	it("projects one charge only on dates covered by a linked contract", async () => {
+		const payment = await createRecurring(userId, {
+			name: "Kurs",
+			accountId: giro,
+			direction: "outflow",
+			expectedAmountMinor: -800,
+			currency: "EUR",
+			frequency: "weekly",
+			intervalDays: 7,
+			nextExpected: today,
+		});
+		const base = {
+			name: "Kurs",
+			category: "subscription",
+			status: "active",
+			costMinor: 800,
+			currency: "EUR",
+			frequency: "weekly",
+			recurringPaymentId: payment.id,
+		} as const;
+		const dates = async () =>
+			(await cashflowForecast(userId, { horizonDays: 24 })).events
+				.filter((event) => event.sourceId === payment.id)
+				.map((event) => event.date);
+		await createContract(userId, {
+			...base,
+			startDate: addDays(today, -14),
+			endDate: addDays(today, -1),
+		});
+		const current = await createContract(userId, { ...base, startDate: today });
+		expect(await dates()).toEqual([
+			today,
+			addDays(today, 7),
+			addDays(today, 14),
+			addDays(today, 21),
+		]);
+		await updateContract(userId, {
+			id: current.id,
+			status: "cancelled",
+			endDate: addDays(today, 7),
+		});
+		await createContract(userId, { ...base, startDate: addDays(today, 21) });
+		await createContract(userId, {
+			...base,
+			startDate: today,
+			endDate: addDays(today, 7),
+		});
+		expect(await dates()).toEqual([
+			today,
+			addDays(today, 7),
+			addDays(today, 21),
+		]);
+	});
+
+	it("stops a payment marked ended without requiring an invented end date", async () => {
+		const payment = await createRecurring(userId, {
+			name: "Verein",
+			accountId: giro,
+			direction: "outflow",
+			expectedAmountMinor: -500,
+			currency: "EUR",
+			frequency: "monthly",
+			nextExpected: today,
+		});
+		await createContract(userId, {
+			name: "Verein",
+			category: "subscription",
+			status: "ended",
+			currency: "EUR",
+			recurringPaymentId: payment.id,
+		});
+		expect(
+			(await upcomingRecurring(userId)).some((row) => row.id === payment.id),
+		).toBe(false);
+		const forecast = await cashflowForecast(userId);
+		expect(forecast.events.some((event) => event.sourceId === payment.id)).toBe(
+			false,
+		);
+	});
+
+	it("keeps contracts on other accounts out of a scoped forecast", async () => {
+		const other = await createAccount(userId, {
+			name: "Zweitkonto",
+			type: "current",
+			currency: "EUR",
+		});
+		const payment = await createRecurring(userId, {
+			name: "Karte",
+			accountId: other.id,
+			direction: "outflow",
+			expectedAmountMinor: -500,
+			currency: "EUR",
+			frequency: "monthly",
+			nextExpected: today,
+		});
+		for (const link of [
+			{ accountId: other.id },
+			{ recurringPaymentId: payment.id },
+		]) {
+			const contract = await createContract(userId, {
+				name: "Karte",
+				category: "subscription",
+				status: "active",
+				currency: "EUR",
+				costMinor: 500,
+				frequency: "monthly",
+				startDate: today,
+				...link,
+			});
+			const forecast = await cashflowForecast(userId, { accountIds: [giro] });
+			expect(
+				forecast.events.some(
+					(event) => event.sourceId === `contract:${contract.id}`,
+				),
+			).toBe(false);
+		}
 	});
 
 	it("dates a Sparmission by the contract behind its payment", async () => {
