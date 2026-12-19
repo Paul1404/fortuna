@@ -60,6 +60,34 @@ async function uniqueSlug(
 	return slug;
 }
 
+async function reconsiderExhausted(
+	userId: string,
+	kind: Category["kind"],
+	tx: DbOrTx,
+) {
+	if (kind !== "expense" && kind !== "income") return;
+	await tx
+		.update(transactions)
+		.set({ aiReviewed: false, aiRetryAt: null, aiAttempts: 0 })
+		.where(
+			and(
+				eq(transactions.userId, userId),
+				eq(transactions.aiReviewed, true),
+				eq(transactions.status, "booked"),
+				sql`${transactions.categoryId} is null and ${transactions.transferGroupId} is null and ${transactions.type} <> 'transfer' and ${transactions.categorySource} is distinct from 'manual'`,
+				kind === "expense"
+					? sql`${transactions.amountMinor}<0`
+					: sql`${transactions.amountMinor}>0`,
+			),
+		);
+}
+
+export async function lockCategoryCreation(userId: string, tx: DbOrTx) {
+	await tx.execute(
+		sql`select pg_advisory_xact_lock(hashtextextended(${"category:" + userId},0))`,
+	);
+}
+
 export async function createCategory(
 	userId: string,
 	input: {
@@ -69,8 +97,10 @@ export async function createCategory(
 		icon?: string | null;
 		color?: string | null;
 	},
+	executor: DbOrTx = db,
 ): Promise<Category> {
-	return db.transaction(async (tx) => {
+	return executor.transaction(async (tx) => {
+		await lockCategoryCreation(userId, tx);
 		if (input.parentId) {
 			const parent = await tx.query.categories.findFirst({
 				where: and(
@@ -100,6 +130,7 @@ export async function createCategory(
 				sortOrder: 500,
 			})
 			.returning();
+		await reconsiderExhausted(userId, row.kind, tx);
 		return row;
 	});
 }
@@ -120,6 +151,7 @@ export async function updateCategory(
 			message: "Eine Kategorie kann nicht sich selbst übergeordnet sein",
 		});
 	return db.transaction(async (tx) => {
+		await lockCategoryCreation(userId, tx);
 		const target = await tx.query.categories.findFirst({
 			where: and(eq(categories.id, input.id), eq(categories.userId, userId)),
 		});
@@ -163,6 +195,8 @@ export async function updateCategory(
 			.set(patch)
 			.where(and(eq(categories.id, input.id), eq(categories.userId, userId)))
 			.returning();
+		if (row.kind !== target.kind || row.name !== target.name)
+			await reconsiderExhausted(userId, row.kind, tx);
 		return row;
 	});
 }

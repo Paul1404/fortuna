@@ -153,6 +153,23 @@ export function DeskSections({
 	return (
 		<>
 			<TodayCard tasks={tasks} currency={today.baseCurrency} onOpen={open} />
+			{today.filing.pending + today.filing.automatic > 0 ? (
+				<Link
+					to="/transactions"
+					className="block px-1 text-sm text-text-secondary hover:underline"
+				>
+					Ohne Kategorie:{" "}
+					{[
+						today.filing.automatic
+							? `${today.filing.automatic} in automatischer Prüfung`
+							: null,
+						today.filing.pending ? `${today.filing.pending} vorgemerkt` : null,
+					]
+						.filter(Boolean)
+						.join(", ")}
+					. Alle Umsätze ansehen
+				</Link>
+			) : null}
 			{children}
 			<LiquidityCard
 				today={today}
@@ -165,6 +182,7 @@ export function DeskSections({
 			{opened?.kind === "review" ? (
 				<Suspense fallback={<LoadingDialog title="Buchungen zuordnen" />}>
 					<CategoryReviewDialog
+						decisions
 						open
 						onOpenChange={(value) => !value && setOpened(null)}
 					/>

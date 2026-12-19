@@ -71,6 +71,7 @@ export type DeskFiled = {
 };
 
 export type DeskToday = {
+	filing: { pending: number; automatic: number };
 	asOf: string;
 	baseCurrency: string;
 	tasks: DeskTask[];

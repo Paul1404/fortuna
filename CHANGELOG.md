@@ -9,6 +9,12 @@ entspricht `package.json` und der Versionsanzeige in der App.
 - Hr. Körner kann eine fehlgeschlagene Finanzprüfung nach fünf Minuten wiederholen. Die Salden für Woche und Vormonat werden auch dann berechnet, wenn der Vermögensverlauf nicht verfügbar ist.
 - Wenn sich die Anmeldung während einer Hintergrundanfrage erneuert, bleibt sie auch nach einem Serverwechsel erhalten.
 
+## 0.70.0 - 2026-12-19
+
+- Hr. Körner kann bei eindeutigen Buchungen fehlende Kategorien anlegen. Sie können die Zuordnung wie bisher rückgängig machen.
+- Offene Buchungen prüft er auch bei geschlossenem Browser erneut. Neue Angaben zur Buchung oder eine passende neue Kategorie können eine weitere Prüfung auslösen.
+- Das Dashboard zeigt vorgemerkte Umsätze und laufende Prüfungen getrennt von Ihren Entscheidungen. Unter „Umsätze“ bleiben alle Buchungen zugänglich.
+
 ## 0.69.0 - 2026-12-19
 
 - Fortuna aktualisiert Bankkonten, Depot, Remise, Kataster und Wechselkurse auch bei geschlossenem Browser. Für Bankabrufe im Hintergrund gelten die Limits der Bank.

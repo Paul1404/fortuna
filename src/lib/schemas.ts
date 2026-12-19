@@ -544,6 +544,7 @@ export const RecapMonth = v.object({
 
 /** A turn in the categorisation conversation. */
 export const CategoryConsult = v.object({
+	decisions: v.optional(v.boolean()),
 	sessionId: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(64)))),
 	merchant: v.optional(v.pipe(v.string(), v.maxLength(200))),
 	answer: v.optional(v.pipe(v.string(), v.maxLength(500))),
