@@ -45,8 +45,10 @@ const SOURCE_LABELS: Record<string, string> = {
 export function CategoryReviewDialog({
 	open,
 	onOpenChange,
+	decisions = false,
 }: {
 	open: boolean;
+	decisions?: boolean;
 	onOpenChange: (value: boolean) => void;
 }) {
 	return (
@@ -56,15 +58,28 @@ export function CategoryReviewDialog({
 				description="Die Zuordnung wird erst beim Bestätigen gespeichert."
 				className="max-w-4xl"
 			>
-				{open ? <ReviewBody onDone={() => onOpenChange(false)} /> : null}
+				{open ? (
+					<ReviewBody
+						decisions={decisions}
+						onDone={() => onOpenChange(false)}
+					/>
+				) : null}
 			</DialogContent>
 		</Dialog>
 	);
 }
 
-function ReviewBody({ onDone }: { onDone: () => void }) {
+function ReviewBody({
+	onDone,
+	decisions,
+}: {
+	decisions: boolean;
+	onDone: () => void;
+}) {
 	const { data: review } = useSuspenseQuery(
-		orpc.categorisation.review.queryOptions(),
+		decisions
+			? orpc.categorisation.decisions.queryOptions()
+			: orpc.categorisation.review.queryOptions(),
 	);
 	const { data: categories } = useSuspenseQuery(
 		orpc.categories.list.queryOptions(),
@@ -407,6 +422,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 					onContinue={() =>
 						consult.mutate({
 							sessionId: session,
+							decisions,
 							resolved: resolvedMerchants(),
 						})
 					}
@@ -415,6 +431,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 							sessionId: session,
 							merchant,
 							answer,
+							decisions,
 							resolved: resolvedMerchants(),
 						})
 					}
@@ -462,7 +479,7 @@ function ReviewBody({ onDone }: { onDone: () => void }) {
 								className="max-sm:h-11"
 								disabled={consult.isPending}
 								onClick={() =>
-									consult.mutate({ resolved: resolvedMerchants() })
+									consult.mutate({ decisions, resolved: resolvedMerchants() })
 								}
 							>
 								<Sparkles />

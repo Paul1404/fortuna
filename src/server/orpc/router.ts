@@ -488,6 +488,9 @@ export const router = {
 	},
 
 	categorisation: {
+		decisions: sessionRead.handler(({ context }) =>
+			categorisationSvc.decisionReview(context.user.id),
+		),
 		review: authed.handler(({ context }) =>
 			categorisationSvc.categoryReview(context.user.id),
 		),

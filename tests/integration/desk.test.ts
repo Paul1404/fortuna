@@ -123,7 +123,6 @@ d("Hr. Körner's desk", () => {
 
 	afterAll(async () => {
 		await db.delete(user).where(eq(user.id, userId));
-		await pool.end();
 	});
 
 	it("defers visible and deterministic filing while a bank read is still reconciling", async () => {
@@ -312,8 +311,10 @@ d("Hr. Körner's desk", () => {
 		expect((await row(inserted[0]))?.categorySource).toBe("manual");
 		for (const id of inserted.slice(1))
 			expect((await row(id))?.categoryId).toBeNull();
+		// Changed evidence reopens just the stale row immediately.
+		vi.mocked(automaticTurn).mockResolvedValueOnce("[]");
 		expect(await fileAutomatically(userId)).toEqual([]);
-		expect(automaticTurn).toHaveBeenCalledTimes(1);
+		expect(automaticTurn).toHaveBeenCalledTimes(2);
 	});
 	it("backs off a failed turn without losing the open booking", async () => {
 		const account = await createAccount(userId, {
@@ -363,4 +364,83 @@ d("Hr. Körner's desk", () => {
 		await background;
 		expect(controller.signal.aborted).toBe(true);
 	});
+});
+
+d("Offline category queue", () => {
+	const id = randomUUID();
+	afterAll(async () => {
+		await db.delete(user).where(eq(user.id, id));
+	});
+	it("drains 44 bookings in one run, reuses labels and limits retries until evidence changes", async () => {
+		await db
+			.insert(user)
+			.values({ id, name: "Demo", email: `${id}@example.invalid` });
+		const account = await createAccount(id, {
+			name: "Test",
+			currency: "EUR",
+			type: "current",
+		});
+		const { inserted } = await insertTransactions(
+			id,
+			account.id,
+			Array.from({ length: 44 }, (_, i) => ({
+				bookingDate: addDays(todayIso(), -i),
+				amountMinor: i === 1 ? 1500 : -300 - i,
+				currency: "EUR",
+				description: i === 0 ? "Unklar" : i === 1 ? "Honorar" : "Klavierstunde",
+				counterpartyName: `Studio ${String.fromCharCode(65 + (i % 15))} GmbH`,
+			})),
+			{ importSource: "test" },
+		);
+		const sizes: number[] = [];
+		vi.mocked(automaticAccess).mockResolvedValue(true);
+		vi.mocked(automaticTurn).mockImplementation(async (_, input) => {
+			const { bookings } = JSON.parse(input.prompt);
+			sizes.push(bookings.length);
+			return JSON.stringify(
+				bookings
+					.filter((b: { description: string }) => b.description !== "Unklar")
+					.map((b: { row: number; kind: string }) => ({
+						row: b.row,
+						newCategory:
+							b.kind === "income" ? "Nebeneinkünfte" : "Musikunterricht",
+						certain: true,
+					})),
+			);
+		});
+		expect((await deskToday(id)).filing.automatic).toBe(44);
+		expect(await fileAutomatically(id, true)).toHaveLength(43);
+		expect(sizes).toEqual([20, 20, 4]);
+		const labels = await db.query.categories.findMany({
+			where: (c, { eq }) => eq(c.userId, id),
+		});
+		expect(labels.map((c) => [c.name, c.kind]).sort()).toEqual([
+			["Musikunterricht", "expense"],
+			["Nebeneinkünfte", "income"],
+		]);
+		const records = await db
+			.select()
+			.from(transactions)
+			.where(eq(transactions.userId, id));
+		expect(records.every((r) => r.aiReviewedAt && r.aiAttempts === 1)).toBe(
+			true,
+		);
+		expect(records.filter((r) => r.offlineFiled)).toHaveLength(43);
+		const open = eq(transactions.id, inserted[0]);
+		for (let i = 0; i < 2; i++) {
+			await db
+				.update(transactions)
+				.set({ aiRetryAt: new Date(0) })
+				.where(open);
+			await fileAutomatically(id, true);
+		}
+		await fileAutomatically(id, true);
+		expect(sizes).toEqual([20, 20, 4, 1, 1]);
+		expect((await deskToday(id)).filing.automatic).toBe(0);
+		await createCategory(id, { name: "Unterricht" });
+		expect((await deskToday(id)).filing.automatic).toBe(1);
+	});
+});
+afterAll(async () => {
+	await pool.end();
 });
