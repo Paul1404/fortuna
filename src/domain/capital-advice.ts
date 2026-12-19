@@ -326,7 +326,7 @@ export function planInvestment(input: PlanInput): InvestmentPlan {
 			findings.push({
 				key: `no_holding:${key}`,
 				tone: "info",
-				text: `Für ${BUCKET_LABELS[key]} liegt noch kein Wertpapier im Depot. ${euro(amount)} bleiben liegen, bis Sie selbst eins gewählt haben.`,
+				text: `Für ${BUCKET_LABELS[key]} bleiben ${euro(amount)} frei, weil im Depot kein passendes Wertpapier liegt.`,
 			});
 			continue;
 		}

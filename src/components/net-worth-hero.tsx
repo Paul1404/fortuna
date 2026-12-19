@@ -226,14 +226,15 @@ export function NetWorthHero({
 							} des Vermögens`}
 						/>
 					</div>
-					<div className="border-t border-hero-border/70 pt-3 max-sm:text-center sm:pt-4">
-						<HeroLabel>
-							Wachstum p. a.{" "}
-							{data.cagr.sinceDate
-								? `seit ${f.date(data.cagr.sinceDate, "month")}`
-								: ""}
-						</HeroLabel>
-						{data.cagr.netWorth !== null || data.cagr.investable !== null ? (
+					{data.cagr.netWorth !== null || data.cagr.investable !== null ? (
+						<div className="border-t border-hero-border/70 pt-3 max-sm:text-center sm:pt-4">
+							<HeroLabel>
+								Wachstum p. a.{" "}
+								{data.cagr.sinceDate
+									? `seit ${f.date(data.cagr.sinceDate, "month")}`
+									: ""}
+							</HeroLabel>
+
 							<div className="mt-1.5 grid min-w-0 gap-1 text-sm sm:flex sm:flex-wrap sm:gap-x-6">
 								<span className="min-w-0 break-words">
 									<span className="text-hero-muted">Nettovermögen </span>
@@ -262,14 +263,8 @@ export function NetWorthHero({
 									</span>
 								</span>
 							</div>
-						) : (
-							<p className="mt-1 text-sm text-hero-muted">
-								{data.providerHistoryGap
-									? "Jahresrate folgt ab dem ersten vollen Vergleichsjahr"
-									: "Noch keine belastbare Jahresrate"}
-							</p>
-						)}
-					</div>
+						</div>
+					) : null}
 				</div>
 			</div>
 			{/* Konten and Umsätze are tabs on a phone; there the row leads with

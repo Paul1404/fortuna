@@ -38,7 +38,6 @@ function CopilotPage() {
 			<PageHeader
 				className="max-sm:sr-only"
 				title="Hr. Körner"
-				subtitle="Ihr privater Finanzcontroller. Fragt nach, wenn die Belege fehlen."
 				actions={
 					status.connected ? <Badge variant="positive">Verbunden</Badge> : null
 				}

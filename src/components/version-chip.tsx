@@ -17,7 +17,7 @@ export function VersionChip({ className }: { className?: string }) {
 				type="button"
 				onClick={() => setOpen(true)}
 				className={cn(
-					"inline-flex min-h-7 items-center gap-1.5 rounded-full border border-border bg-surface-sunken px-2 py-1 font-mono text-[10px] leading-none text-text-muted transition-colors hover:border-border-strong hover:text-text",
+					"inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface-sunken px-2 py-1 font-mono text-[11px] leading-none text-text-muted transition-colors hover:border-border-strong hover:text-text",
 					className,
 				)}
 				title={`Fortuna v${APP_VERSION}: Versionshinweise öffnen`}

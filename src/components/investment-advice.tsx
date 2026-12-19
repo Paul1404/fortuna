@@ -15,7 +15,7 @@ import {
 	type TargetSplit,
 } from "@/domain/capital-advice";
 import { reservePot } from "@/domain/progress";
-import { Money } from "@/lib/format";
+import { Money, useFormat } from "@/lib/format";
 import { reportError, toAmountInput, useInvalidateAll } from "@/lib/forms";
 import { orpc } from "@/lib/orpc";
 import { cn } from "@/lib/utils";
@@ -139,7 +139,7 @@ function InvestBody({
 
 	return (
 		<div className="space-y-5">
-			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
+			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm [&>dd]:text-right [&>dd]:text-right">
 				<dt className="text-text-secondary">Auf den Konten</dt>
 				<dd>
 					<Money amountMinor={data.bankCashMinor} currency={currency} />
@@ -160,12 +160,12 @@ function InvestBody({
 			{pot ? (
 				<ReservePot pot={pot} currency={currency} />
 			) : (
-				<p className="text-xs text-text-muted">Reserve —: {reserve.note}</p>
+				<p className="text-xs text-text-muted">{reserve.note}</p>
 			)}
 
 			{nothing ? (
 				<p className="text-sm text-text-secondary">
-					Gerade ist nichts frei anzulegen.
+					Aktuell gibt es keinen Kaufvorschlag.
 				</p>
 			) : null}
 
@@ -249,8 +249,8 @@ function InvestBody({
 										<p className="break-words text-sm font-medium text-text">
 											Kauf {buy.name}
 										</p>
-										<p className="amount text-xs whitespace-normal text-text-muted">
-											{buy.isin} · {BUCKET_LABELS[buy.bucket]}
+										<p className="amount text-xs whitespace-normal text-text-muted [overflow-wrap:anywhere]">
+											{buy.isin} ({BUCKET_LABELS[buy.bucket]})
 										</p>
 									</div>
 									<Money
@@ -283,7 +283,7 @@ function InvestBody({
 						<p className="text-xs text-text-secondary">
 							Zum Ausführen den Handel{" "}
 							<Link
-								to="/connections"
+								to="/settings/data-sources"
 								search={{
 									bank: undefined,
 									imported: undefined,
@@ -291,7 +291,7 @@ function InvestBody({
 								}}
 								className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 							>
-								unter Verbindungen freischalten
+								unter Datenquellen freischalten
 							</Link>
 							. Oder die Order selbst bei Scalable aufgeben.
 						</p>
@@ -336,6 +336,7 @@ function SplitLine({
 	plan: PlanContext;
 }) {
 	const invalidate = useInvalidateAll();
+	const f = useFormat();
 	const [editing, setEditing] = useState(false);
 	const [values, setValues] = useState<Record<string, string>>({});
 	const save = useMutation(
@@ -427,7 +428,8 @@ function SplitLine({
 				</Button>
 				{!valid ? (
 					<span className="text-xs text-warning">
-						Zusammen {Number.isFinite(total) ? total / 100 : "?"} % statt 100 %
+						Zusammen {Number.isFinite(total) ? f.number(total / 100) : "?"} %
+						statt 100 %
 					</span>
 				) : null}
 			</div>

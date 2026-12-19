@@ -8,7 +8,7 @@
     "border-strong": "#AEB9CE",
     "text": "#0E1626",
     "text-secondary": "#47536B",
-    "text-muted": "#77839A",
+    "text-muted": "#5D6A81",
     "text-inverse": "#FFFFFF",
     "brand": "#0018A8",
     "brand-hover": "#00126F",
@@ -78,7 +78,7 @@
   "contrast": {
     "text on bg": "16.4:1",
     "text-secondary on surface": "7.7:1",
-    "text-muted on surface": "3.8:1 — captions and labels at 11–12px only, never body",
+    "text-muted on surface": "5.5:1",
     "brand on surface": "12.4:1",
     "text-inverse on brand": "12.4:1",
     "positive on surface": "5.7:1",

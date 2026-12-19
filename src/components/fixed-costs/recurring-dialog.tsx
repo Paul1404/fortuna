@@ -1,8 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import {
+	AmountInput,
+	Input,
+	NativeSelect,
+	Textarea,
+} from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import {
 	amount,
@@ -74,6 +79,7 @@ export function RecurringDialog({
 				}
 			>
 				<form
+					id="recurring-dialog-form"
 					onSubmit={(e) => {
 						e.preventDefault();
 						const form = new FormData(e.currentTarget);
@@ -98,7 +104,7 @@ export function RecurringDialog({
 						if (row) update.mutate({ id: row.id, ...payload });
 						else create.mutate(payload);
 					}}
-					className="grid gap-3 sm:grid-cols-2"
+					className="grid grid-cols-1 gap-3 sm:grid-cols-2"
 				>
 					<Field label="Name" htmlFor="r-name" className="sm:col-span-2">
 						<Input
@@ -120,15 +126,13 @@ export function RecurringDialog({
 						</NativeSelect>
 					</Field>
 					<Field label="Erwarteter Betrag" htmlFor="r-amount">
-						<Input
+						<AmountInput
 							id="r-amount"
 							name="amount"
-							inputMode="decimal"
 							defaultValue={
 								row ? toAmountInput(Math.abs(row.expectedAmountMinor)) : ""
 							}
 							required
-							className="amount"
 						/>
 					</Field>
 					<Field label="Währung" htmlFor="r-cur">
@@ -232,41 +236,39 @@ export function RecurringDialog({
 							rows={2}
 						/>
 					</Field>
-					<div className="flex items-center justify-between gap-2 sm:col-span-2">
-						{row ? (
-							<Button
-								type="button"
-								variant="destructive"
-								size="sm"
-								onClick={() => {
-									if (
-										confirm(
-											row.matchKey
-												? "Diese erkannte Zahlung deaktivieren? Sie wird dann nicht erneut angelegt. Die Transaktionen bleiben erhalten."
-												: "Diese wiederkehrende Zahlung löschen? Die Transaktionen bleiben erhalten.",
-										)
+					{row ? (
+						<Button
+							type="button"
+							variant="destructive"
+							className="justify-self-start sm:col-span-2"
+							size="sm"
+							onClick={() => {
+								if (
+									confirm(
+										row.matchKey
+											? "Diese erkannte Zahlung deaktivieren? Sie wird dann nicht erneut angelegt. Die Transaktionen bleiben erhalten."
+											: "Diese wiederkehrende Zahlung löschen? Die Transaktionen bleiben erhalten.",
 									)
-										remove.mutate({ id: row.id });
-								}}
-							>
-								{row.matchKey ? "Deaktivieren" : "Löschen"}
-							</Button>
-						) : (
-							<span />
-						)}
-						<div className="flex gap-2">
-							<Button type="button" variant="ghost" onClick={onClose}>
-								Abbrechen
-							</Button>
-							<Button
-								type="submit"
-								disabled={create.isPending || update.isPending}
-							>
-								Speichern
-							</Button>
-						</div>
-					</div>
+								)
+									remove.mutate({ id: row.id });
+							}}
+						>
+							{row.matchKey ? "Deaktivieren" : "Löschen"}
+						</Button>
+					) : null}
 				</form>
+				<DialogFooter>
+					<Button type="button" variant="ghost" onClick={onClose}>
+						Abbrechen
+					</Button>
+					<Button
+						type="submit"
+						form="recurring-dialog-form"
+						disabled={create.isPending || update.isPending}
+					>
+						Speichern
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

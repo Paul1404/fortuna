@@ -1,6 +1,6 @@
 import { addDays, addMonths, endOfMonth, startOfMonth } from "@/domain/dates";
 
-/** The Transaktionen page's URL state. The router validates it. */
+/** The Umsätze page's URL state. The router validates it. */
 export type TransactionSearch = {
 	accountId?: string;
 	categoryId?: string;
@@ -105,7 +105,7 @@ export function filterChips(
 	if (search.from && search.to)
 		chips.push({
 			key: "period",
-			label: `${shortDate(search.from)} – ${shortDate(search.to)}`,
+			label: `${shortDate(search.from)} bis ${shortDate(search.to)}`,
 			clear: { from: undefined, to: undefined },
 		});
 	else if (search.from)

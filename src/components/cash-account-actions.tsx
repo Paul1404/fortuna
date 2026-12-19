@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AmountInput } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { todayIso } from "@/domain/dates";
@@ -163,7 +163,7 @@ export function CashEntryDialog({
 					</div>
 					{after !== null && after < 0 ? (
 						<p className="-mt-2 text-xs text-negative" role="alert">
-							Mehr als im Bestand ist.
+							Der Betrag übersteigt den Bargeldbestand.
 						</p>
 					) : null}
 					{mode !== "count" ? (
@@ -215,17 +215,19 @@ export function CashEntryDialog({
 							className="flex min-h-11 items-center gap-1 text-sm text-text-secondary hover:text-text"
 						>
 							<ChevronDown className="size-4" aria-hidden />
-							Heute · anderes Datum
+							Datum ändern (heute)
 						</button>
 					)}
-					<Button
-						type="submit"
-						size="lg"
-						className="w-full"
-						disabled={pending || invalid}
-					>
-						{mode === "count" ? "Bestand übernehmen" : "Speichern"}
-					</Button>
+					<DialogFooter>
+						<Button
+							type="submit"
+							size="lg"
+							className="w-full"
+							disabled={pending || invalid}
+						>
+							{mode === "count" ? "Bestand übernehmen" : "Speichern"}
+						</Button>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>

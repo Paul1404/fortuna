@@ -16,7 +16,7 @@ export const Route = createFileRoute("/terms")({
 
 function TermsPage() {
 	return (
-		<LegalPage title="Nutzungsbedingungen" updated="15. September 2026">
+		<LegalPage title="Nutzungsbedingungen" updated="19. Dezember 2026">
 			<LegalSection title="Geltungsbereich">
 				<p>
 					Fortuna ist eine private, nicht öffentlich angebotene
@@ -36,11 +36,11 @@ function TermsPage() {
 					<li>Daten aus CSV-Dateien oder Bankverbindungen importieren,</li>
 					<li>
 						Kategorien, Vermögenswerte, Verbindlichkeiten und Prognosen
-						verwalten.
+						verwalten,
 					</li>
 					<li>
-						Verträge und Dokumente verwalten sowie regelbasierte Szenarien und
-						Rückblicke erstellen.
+						Verträge und Dokumente verwalten sowie monatliche Rückblicke
+						erstellen.
 					</li>
 				</LegalList>
 				<p className="mt-2">

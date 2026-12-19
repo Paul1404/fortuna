@@ -70,6 +70,18 @@ describe("Fixkosten", () => {
 		});
 	});
 
+	it("keeps the booked currency without comparing amounts in different currencies", () => {
+		const [item] = groupFixedCosts(
+			[{ ...payment, currency: "USD", monthlyEquivalentMinor: -1599 }],
+			[contract],
+			[],
+		);
+		expect(item).toMatchObject({
+			currency: "USD",
+			monthlyMinor: -1599,
+			divergence: null,
+		});
+	});
 	it("ends the payment with its contract", () => {
 		const [item] = groupFixedCosts(
 			[payment],

@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 /** Width of a container in CSS pixels; charts render in pixel space so text stays crisp. */
 export function useMeasure<T extends HTMLElement>(
 	fallback = 600,
-): [React.RefObject<T | null>, number] {
-	const ref = useRef<T | null>(null);
+): [React.RefCallback<T>, number] {
 	const [width, setWidth] = useState(fallback);
-	useEffect(() => {
-		const el = ref.current;
+	// An empty chart has no container. Observe it when the first data arrives.
+	const ref = useCallback((el: T | null) => {
 		if (!el) return;
 		const update = () =>
 			setWidth(Math.max(120, Math.floor(el.getBoundingClientRect().width)));
@@ -48,7 +47,8 @@ export function visibleAxisLabelIndices(
 ): number[] {
 	if (length <= 0) return [];
 	if (length === 1) return [0];
-	const every = Math.max(1, Math.ceil(minGap / Math.max(1, pointSpacing)));
+	if (pointSpacing <= 0) return [length - 1];
+	const every = Math.max(1, Math.ceil(minGap / pointSpacing));
 	const indices: number[] = [];
 	for (let index = 0; index < length - 1; index += every) {
 		if ((length - 1 - index) * pointSpacing >= minGap) indices.push(index);
@@ -57,27 +57,19 @@ export function visibleAxisLabelIndices(
 	return indices;
 }
 
-export function compactMoneyLabel(
-	minor: number,
-	currency: string,
-	locale: string,
-): string {
-	const abs = Math.abs(minor) / 100;
-	const sign = minor < 0 ? "−" : "";
-	const symbol =
-		new Intl.NumberFormat(locale, { style: "currency", currency })
-			.formatToParts(0)
-			.find((p) => p.type === "currency")?.value ?? currency;
-	// A German tick must read 1,5k, not 1.5k — the point would be a thousands
-	// separator there and turn 1.500 € into fifteen hundred thousand.
-	const decimal = (value: number, digits: number) =>
-		new Intl.NumberFormat(locale, {
-			minimumFractionDigits: digits,
-			maximumFractionDigits: digits,
-		}).format(value);
-	if (abs >= 1_000_000)
-		return `${sign}${symbol}${decimal(abs / 1_000_000, 1)}M`;
-	if (abs >= 10_000) return `${sign}${symbol}${decimal(abs / 1000, 0)}k`;
-	if (abs >= 1_000) return `${sign}${symbol}${decimal(abs / 1000, 1)}k`;
-	return `${sign}${symbol}${decimal(abs, 0)}`;
+export function moneyAxis(ticks: number[], currency: string, locale: string) {
+	const compact = ticks.some((tick) => Math.abs(tick) >= 100_000_000);
+	const formatter = new Intl.NumberFormat(locale, {
+		style: "currency",
+		currency,
+		notation: compact ? "compact" : "standard",
+		minimumFractionDigits: 0,
+		maximumFractionDigits: 2,
+	});
+	const labels = ticks.map((tick) =>
+		formatter.format(tick / 100).replace("-", "−"),
+	);
+	// Leave room for local separators and currency codes at the 10 px axis font.
+	const left = Math.max(52, ...labels.map((label) => label.length * 7 + 8));
+	return { labels, left };
 }

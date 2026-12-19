@@ -30,11 +30,11 @@ export function BarList({
 			{items.map((item) => {
 				const content = (
 					<>
-						<div className="flex items-baseline justify-between gap-3 text-[13px]">
+						<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px]">
 							<span className="min-w-0 break-words text-text">
 								{item.label}
 							</span>
-							<span className="flex shrink-0 items-baseline gap-2">
+							<span className="ml-auto flex flex-wrap items-baseline justify-end gap-x-2">
 								{item.secondary ? (
 									<span className="text-[11px] text-text-muted">
 										{item.secondary}
@@ -61,7 +61,7 @@ export function BarList({
 							<Link
 								to={item.href}
 								search={item.search as never}
-								className="block rounded-sm outline-none hover:opacity-80 focus-visible:outline-2 focus-visible:outline-focus"
+								className="block rounded-sm outline-none pointer-coarse:min-h-11 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-focus"
 							>
 								{content}
 							</Link>

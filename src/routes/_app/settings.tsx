@@ -163,7 +163,7 @@ function SettingsPage() {
 									))}
 								</NativeSelect>
 							</Field>
-							<Field label="Zahlen- und Datumsformat" htmlFor="st-loc">
+							<Field label="Zahlen und Datum" htmlFor="st-loc">
 								<NativeSelect
 									id="st-loc"
 									name="locale"
@@ -182,7 +182,7 @@ function SettingsPage() {
 									))}
 								</NativeSelect>
 							</Field>
-							<Field label="Analysezeitraum (Monate)" htmlFor="st-months">
+							<Field label="Analyse in Monaten" htmlFor="st-months">
 								<Input
 									id="st-months"
 									name="analysisMonths"
@@ -225,7 +225,7 @@ function SettingsPage() {
 			<Card>
 				<CardHeader
 					title="Kategorisierungsregeln"
-					subtitle="Auswertung nach Priorität, niedrigste zuerst. Die erste passende Regel gewinnt. Manuell gesetzte Kategorien werden nie überschrieben."
+					subtitle="Die erste passende Regel gilt, beginnend mit der kleinsten Prioritätszahl. Manuelle Zuordnungen bleiben erhalten."
 					action={
 						<Button size="sm" onClick={() => setRuleDialog("new")}>
 							<Plus /> Regel
@@ -235,17 +235,15 @@ function SettingsPage() {
 				{rules.length === 0 ? (
 					<EmptyState
 						title="Noch keine Regeln"
-						description='Beispiel: Beschreibung enthält "HETZNER" → Technologie. Regeln lassen sich auch direkt aus einer Transaktion anlegen.'
+						description="Auch aus einer Buchung lässt sich eine Regel anlegen."
 					/>
 				) : (
-					<Table>
+					<Table stacked>
 						<TableHeader>
 							<TableRow>
 								<TableHead>Priorität</TableHead>
 								<TableHead>Regel</TableHead>
-								<TableHead className="hidden md:table-cell">
-									Bedingungen
-								</TableHead>
+								<TableHead>Bedingungen</TableHead>
 								<TableHead>Kategorie</TableHead>
 								<TableHead className="text-right">Treffer</TableHead>
 								<TableHead />
@@ -258,15 +256,21 @@ function SettingsPage() {
 									className={!r.isActive ? "opacity-50" : undefined}
 									onActivate={() => setRuleDialog(r)}
 								>
-									<TableCell className="font-mono text-xs">
+									<TableCell label="Priorität" className="font-mono text-xs">
 										{r.priority}
 									</TableCell>
-									<TableCell className="text-text">{r.name}</TableCell>
-									<TableCell className="hidden text-xs text-text-secondary md:table-cell">
+									<TableCell label="Regel" className="text-text">
+										{r.name}
+									</TableCell>
+									<TableCell
+										label="Bedingungen"
+										className="text-xs wrap-anywhere text-text-secondary"
+									>
 										{[
 											r.descriptionContains &&
-												`Beschreibung ∋ "${r.descriptionContains}"`,
-											r.merchantContains && `Händler ∋ "${r.merchantContains}"`,
+												`Beschreibung enthält „${r.descriptionContains}“`,
+											r.merchantContains &&
+												`Händler enthält „${r.merchantContains}“`,
 											r.counterpartyIban && `IBAN = ${r.counterpartyIban}`,
 											r.amountMinMinor !== null &&
 												`≥ ${f.money(r.amountMinMinor)}`,
@@ -278,15 +282,20 @@ function SettingsPage() {
 												`Konto ${accounts.find((a) => a.id === r.accountId)?.name ?? "?"}`,
 										]
 											.filter(Boolean)
-											.join(" · ")}
+											.join(", ")}
 									</TableCell>
-									<TableCell>
+									<TableCell label="Kategorie">
 										{catName(r.categoryId)}
 										{r.setMerchantName ? (
-											<Badge className="ml-1">→ {r.setMerchantName}</Badge>
+											<Badge className="ml-1 max-w-full whitespace-normal wrap-anywhere">
+												→ {r.setMerchantName}
+											</Badge>
 										) : null}
 									</TableCell>
-									<TableCell className="text-right text-text-secondary">
+									<TableCell
+										label="Treffer"
+										className="text-right text-text-secondary"
+									>
 										{r.matchCount}
 									</TableCell>
 									<RowActions label={`Aktionen für ${r.name}`}>
@@ -320,7 +329,7 @@ function SettingsPage() {
 			<Card>
 				<CardHeader
 					title="Kategorien"
-					subtitle="Zwei Ebenen: eine Kategorie und optionale Unterkategorien. Beim Löschen rücken Unterkategorien eine Ebene hoch; Transaktionen bleiben unkategorisiert."
+					subtitle="Beim Löschen werden Unterkategorien eigenständig. Die betroffenen Buchungen verlieren ihre Zuordnung."
 					action={
 						<Button size="sm" onClick={() => setCatDialog("new")}>
 							<Plus /> Kategorie
@@ -331,8 +340,10 @@ function SettingsPage() {
 					<TableHeader>
 						<TableRow>
 							<TableHead>Name</TableHead>
-							<TableHead>Art</TableHead>
-							<TableHead className="text-right">Transaktionen</TableHead>
+							<TableHead className="hidden sm:table-cell">Art</TableHead>
+							<TableHead className="hidden text-right sm:table-cell">
+								Buchungen
+							</TableHead>
 							<TableHead />
 						</TableRow>
 					</TableHeader>
@@ -343,19 +354,20 @@ function SettingsPage() {
 									<TableCell
 										className={
 											c.parentId
-												? "pl-8 text-text-secondary"
-												: "font-medium text-text"
+												? "first:pl-8 text-text-secondary wrap-anywhere"
+												: "font-medium text-text wrap-anywhere"
 										}
 									>
 										{c.name}
-										{c.isSystem ? (
-											<Badge className="ml-1.5">Standard</Badge>
-										) : null}
+										<span className="block text-xs font-normal text-text-secondary sm:hidden">
+											{CATEGORY_KIND_LABELS[c.kind]}, {c.transactionCount}{" "}
+											{c.transactionCount === 1 ? "Buchung" : "Buchungen"}
+										</span>
 									</TableCell>
-									<TableCell className="text-text-secondary">
+									<TableCell className="hidden text-text-secondary sm:table-cell">
 										{CATEGORY_KIND_LABELS[c.kind]}
 									</TableCell>
-									<TableCell className="text-right text-text-secondary">
+									<TableCell className="hidden text-right text-text-secondary sm:table-cell">
 										{c.transactionCount}
 									</TableCell>
 									<RowActions label={`Aktionen für ${c.name}`}>
@@ -396,30 +408,27 @@ function SettingsPage() {
 			</Card>
 
 			<Card>
-				<CardHeader
-					title="KI-Zugriff"
-					subtitle="Claude Code oder Codex direkt mit Fortuna verbinden"
-				/>
+				<CardHeader title="KI-Zugriff" />
 				<CardBody className="space-y-4 text-sm">
 					<p className="text-text-secondary">
-						Leg unten einen Zugang an, kopier den Text und füg ihn in Claude
-						Code oder Codex ein — der Assistent richtet sich damit selbst ein.
+						Zugang anlegen und den angezeigten Text in Claude Code oder Codex
+						einfügen.
 					</p>
 
 					{createdToken ? (
 						<div className="space-y-2 rounded-md border border-brand-subtle bg-brand-subtle/30 p-3">
 							<p className="text-sm font-medium text-text">
-								Einmal sichtbar — jetzt kopieren.
+								Jetzt kopieren. Der Zugang wird nur einmal angezeigt.
 							</p>
 							<p className="text-xs text-text-secondary">
-								Der Zugang lässt sich später nicht wieder anzeigen. Geht er
-								verloren, ziehst du ihn zurück und legst einen neuen an.
+								Bei Verlust den Zugang zurückziehen und einen neuen anlegen.
 							</p>
 							<Textarea
 								readOnly
 								rows={12}
 								value={createdToken}
-								className="font-mono text-[11px]"
+								aria-label="Zugang für den Assistenten"
+								className="font-mono sm:text-xs"
 								onFocus={(event: React.FocusEvent<HTMLTextAreaElement>) =>
 									event.currentTarget.select()
 								}
@@ -460,7 +469,7 @@ function SettingsPage() {
 							}}
 						>
 							<Field
-								label="Wofür"
+								label="Name"
 								htmlFor="mcp-name"
 								className="min-w-[200px] flex-1"
 							>
@@ -469,7 +478,7 @@ function SettingsPage() {
 									name="name"
 									required
 									maxLength={80}
-									placeholder="z. B. Claude Code auf dem MacBook"
+									placeholder="z. B. Codex am Mac"
 								/>
 							</Field>
 							<Field label="Zugriff" htmlFor="mcp-scope">
@@ -492,7 +501,9 @@ function SettingsPage() {
 									className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
 								>
 									<div>
-										<p className="text-sm text-text">{token.name}</p>
+										<p className="text-sm text-text wrap-anywhere">
+											{token.name}
+										</p>
 										<p className="text-xs text-text-muted">
 											{token.scope === "read_write"
 												? "lesen und ändern"
@@ -509,7 +520,7 @@ function SettingsPage() {
 										onClick={() => {
 											if (
 												confirm(
-													`„${token.name}" zurückziehen? Der Assistent verliert sofort den Zugriff.`,
+													`„${token.name}“ zurückziehen? Der Assistent verliert sofort den Zugriff.`,
 												)
 											)
 												revokeToken.mutate({ id: token.id });
@@ -523,10 +534,9 @@ function SettingsPage() {
 					) : null}
 
 					<p className="text-xs text-text-muted">
-						Gelesen werden kann alles außer Zugangsdaten und Dokumentinhalten.
-						Ein Zugang mit Änderungsrecht darf anlegen und bearbeiten —{" "}
-						<strong>löschen kann er nichts</strong>, und an Bankverbindungen,
-						gespeicherte Schlüssel oder Hr. Körner selbst kommt er nicht heran.
+						Zugangsdaten und Dokumentinhalte bleiben privat. Mit Änderungsrecht
+						kann der Assistent Einträge anlegen und bearbeiten. Löschen,
+						Bankverbindungen verwalten und Hr. Körner aufrufen kann er nicht.
 					</p>
 				</CardBody>
 			</Card>
@@ -581,6 +591,7 @@ function CategoryDialog({
 		<Dialog open onOpenChange={(o) => !o && onClose()}>
 			<DialogContent
 				title={row ? `${row.name} bearbeiten` : "Kategorie hinzufügen"}
+				description={row?.isSystem ? "Standardkategorie" : undefined}
 			>
 				<form
 					onSubmit={(e) => {
@@ -640,7 +651,7 @@ function CategoryDialog({
 						</NativeSelect>
 					</Field>
 					<Field
-						label="Icon"
+						label="Symbol"
 						htmlFor="c-icon"
 						hint="Optionaler Name eines Lucide-Symbols."
 					>
@@ -702,7 +713,7 @@ function RuleDialog({
 		<Dialog open onOpenChange={(o) => !o && onClose()}>
 			<DialogContent
 				title={row ? "Regel bearbeiten" : "Regel hinzufügen"}
-				description="Alle ausgefüllten Bedingungen müssen zutreffen. Textabgleiche suchen ohne Beachtung der Groß- und Kleinschreibung nach Teilzeichenfolgen."
+				description="Alle Bedingungen müssen zutreffen. Für Texte genügen Wortteile, unabhängig von Groß- und Kleinschreibung."
 			>
 				<form
 					onSubmit={(e) => {
@@ -872,7 +883,7 @@ function RowActions({
 }) {
 	return (
 		<TableCell
-			className="w-0 text-right"
+			className="w-0 text-right max-sm:in-data-[stacked=true]:w-full"
 			onClick={(event) => event.stopPropagation()}
 			onKeyDown={(event) => event.stopPropagation()}
 		>

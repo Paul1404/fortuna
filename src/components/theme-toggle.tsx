@@ -32,7 +32,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 					title={label}
 					onClick={() => setTheme(value)}
 					className={cn(
-						"inline-flex size-11 items-center justify-center rounded-sm text-text-muted outline-none hover:text-text focus-visible:outline-2 focus-visible:outline-focus sm:size-7",
+						"inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-sm text-text-muted outline-none hover:text-text focus-visible:outline-2 focus-visible:outline-focus",
 						active === value && "bg-surface-sunken text-text",
 					)}
 				>

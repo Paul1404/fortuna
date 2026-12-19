@@ -5,7 +5,6 @@ export type Slice = {
 	key: string;
 	label: string;
 	amountMinor: number;
-	share: number;
 };
 
 const COLORS = [
@@ -46,13 +45,18 @@ export function Donut({
 	const positive = slices.filter((s) => s.amountMinor > 0);
 	const sum = positive.reduce((s, x) => s + x.amountMinor, 0) || 1;
 	return (
-		<div className={cn("flex flex-wrap items-center gap-5", className)}>
+		<div
+			className={cn(
+				"flex flex-wrap items-center justify-center gap-5",
+				className,
+			)}
+		>
 			<svg
 				width={size}
 				height={size}
 				viewBox={`0 0 ${size} ${size}`}
 				role="img"
-				aria-label={`Aufteilung: ${positive.map((s) => `${s.label} ${f.percent(s.share * 100).replace("+", "")}`).join(", ")}`}
+				aria-label={`Aufteilung: ${positive.map((s) => `${s.label} ${f.percent((s.amountMinor / sum) * 100).replace("+", "")}`).join(", ")}`}
 			>
 				<circle
 					cx={size / 2}
@@ -98,9 +102,12 @@ export function Donut({
 					{f.money(totalMinor, currency, { compact: true })}
 				</text>
 			</svg>
-			<ul className="min-w-56 flex-1 space-y-1.5 text-xs">
+			<ul className="min-w-[min(100%,14rem)] flex-1 space-y-1.5 text-xs">
 				{positive.map((s, i) => (
-					<li key={s.key} className="flex items-center justify-between gap-3">
+					<li
+						key={s.key}
+						className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+					>
 						<span className="flex min-w-0 items-center gap-2 text-text-secondary">
 							<span
 								className="inline-block size-2 shrink-0 rounded-sm"
@@ -108,9 +115,9 @@ export function Donut({
 							/>
 							<span className="min-w-0 break-words">{s.label}</span>
 						</span>
-						<span className="flex shrink-0 items-center gap-3">
+						<span className="ml-auto flex shrink-0 items-center gap-3">
 							<span className="amount text-text-muted">
-								{f.percent(s.share * 100).replace("+", "")}
+								{f.percent((s.amountMinor / sum) * 100).replace("+", "")}
 							</span>
 							<span className="amount w-20 text-right font-semibold">
 								{f.money(s.amountMinor, currency, { compact: true })}

@@ -13,7 +13,7 @@ import {
 } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -60,7 +60,7 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 	const { data: rows } = useSuspenseQuery(
 		orpc.receivables.list.queryOptions({ input: { includeInactive: true } }),
 	);
-	const { data: nw } = useSuspenseQuery(orpc.netWorth.current.queryOptions());
+
 	const { data: settings } = useSuspenseQuery(orpc.settings.get.queryOptions());
 	const f = useFormat();
 	const invalidate = useInvalidateAll();
@@ -69,9 +69,11 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 	const [acting, setActing] = useState<string | null>(
 		highlight && rows.some((row) => row.id === highlight) ? highlight : null,
 	);
-	const [selected, setSelected] = useState<string | null>(
-		highlight ?? rows.find((row) => row.isActive)?.id ?? rows[0]?.id ?? null,
-	);
+	const [selection, setSelected] = useState(highlight);
+	const selected =
+		rows.find((row) => row.id === selection)?.id ??
+		rows.find((row) => row.isActive)?.id ??
+		rows[0]?.id;
 	const { data: detail } = useQuery({
 		...orpc.receivables.get.queryOptions({ input: { id: selected ?? "" } }),
 		enabled: Boolean(selected),
@@ -150,11 +152,10 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 			<SheetBar
 				subtitle={
 					<span>
-						Offen{" "}
-						<Money amountMinor={nw.receivablesMinor} className="text-[13px]" />{" "}
-						· {open.length} {open.length === 1 ? "Forderung" : "Forderungen"}
+						{open.length}{" "}
+						{open.length === 1 ? "offene Forderung" : "offene Forderungen"}
 						{expectedMonthly > 0
-							? ` · ${f.money(expectedMonthly)} erwartet pro Monat`
+							? `, davon ${f.money(expectedMonthly)} monatlich erwartet`
 							: ""}
 					</span>
 				}
@@ -171,7 +172,7 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 					</>
 				}
 			/>
-			<div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+			<div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 				<div className="space-y-4">
 					{provisional.length ? (
 						<Card>
@@ -195,7 +196,6 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 											? "Alles beglichen"
 											: "Noch keine Forderungen"
 								}
-								description="Erfasse, wer dir Geld schuldet. Rückzahlungen landen mit Datum im Verlauf."
 								action={
 									<Button onClick={() => setAdding(true)}>
 										Forderung hinzufügen
@@ -229,64 +229,74 @@ export function ReceivablesPanel({ highlight }: { highlight?: string }) {
 				</div>
 				{/* The history beside the list where there is room; on a phone it
 				    is the Verlauf entry of a row's actions. */}
-				<Card className="hidden self-start xl:flex">
-					<CardHeader
-						title="Verlauf"
-						subtitle={
-							detail
-								? `${detail.debtorName} · ${detail.name}`
-								: "Forderung auswählen"
-						}
-					/>
-					<CardBody>
-						{detail?.balances.length ? (
-							<LineChart
-								ariaLabel={`Offener Betrag für ${detail.name}`}
-								series={[
-									{
-										key: "receivable",
-										label: "Offener Betrag",
-										points: detail.balances.map((balance) => ({
-											x: balance.date,
-											y: balance.balanceMinor,
-										})),
-										area: true,
-										color: "var(--fortuna-chart-3)",
-									},
-								]}
-								currency={detail.currency}
-								height={200}
-							/>
-						) : (
-							<p className="text-xs text-text-muted">Kein Verlauf vorhanden.</p>
-						)}
-						{detail ? (
-							<dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-								<dt className="text-text-muted">Schuldner</dt>
-								<dd className="text-right">{detail.debtorName}</dd>
-								{detail.monthlyPaymentMinor !== null ? (
-									<>
-										<dt className="text-text-muted">Erwartete Rate</dt>
-										<dd className="text-right">
-											<Money
-												amountMinor={detail.monthlyPaymentMinor}
-												currency={detail.currency}
-											/>
-										</dd>
-									</>
-								) : null}
-								{detail.notes ? (
-									<>
-										<dt className="text-text-muted">Notizen</dt>
-										<dd className="col-span-2 whitespace-pre-wrap text-text-secondary">
-											{detail.notes}
-										</dd>
-									</>
-								) : null}
-							</dl>
-						) : null}
-					</CardBody>
-				</Card>
+				{selected ? (
+					<Card className="hidden self-start wrap-anywhere xl:flex">
+						<CardHeader
+							title="Verlauf"
+							subtitle={
+								detail
+									? `${detail.debtorName} · ${detail.name}`
+									: "Forderung auswählen"
+							}
+						/>
+						<CardBody>
+							{detail && detail.balances.length > 1 ? (
+								<LineChart
+									ariaLabel={`Offener Betrag für ${detail.name}`}
+									series={[
+										{
+											key: "receivable",
+											label: "Offener Betrag",
+											points: detail.balances.map((balance) => ({
+												x: balance.date,
+												y: balance.balanceMinor,
+											})),
+											area: true,
+											color: "var(--fortuna-chart-3)",
+										},
+									]}
+									currency={detail.currency}
+									height={200}
+								/>
+							) : detail?.balances[0] ? (
+								<p className="flex flex-wrap justify-between gap-2 text-sm">
+									<span>{f.date(detail.balances[0].date)}</span>
+									<Money
+										amountMinor={detail.balances[0].balanceMinor}
+										currency={detail.currency}
+									/>
+								</p>
+							) : (
+								<p className="text-xs text-text-muted">
+									Kein Verlauf vorhanden.
+								</p>
+							)}
+							{detail ? (
+								<dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+									{detail.monthlyPaymentMinor !== null ? (
+										<>
+											<dt className="text-text-muted">Erwartete Rate</dt>
+											<dd className="text-right">
+												<Money
+													amountMinor={detail.monthlyPaymentMinor}
+													currency={detail.currency}
+												/>
+											</dd>
+										</>
+									) : null}
+									{detail.notes ? (
+										<>
+											<dt className="text-text-muted">Notizen</dt>
+											<dd className="col-span-2 whitespace-pre-wrap text-text-secondary">
+												{detail.notes}
+											</dd>
+										</>
+									) : null}
+								</dl>
+							) : null}
+						</CardBody>
+					</Card>
+				) : null}
 			</div>
 			{actingRow ? (
 				<ReceivableActions
@@ -412,6 +422,7 @@ function NewReceivableDialog({
 }) {
 	const invalidate = useInvalidateAll();
 	const [amountText, setAmountText] = useState("");
+	const [currency, setCurrency] = useState(defaultCurrency);
 	const [more, setMore] = useState(false);
 	const create = useMutation(
 		orpc.receivables.create.mutationOptions({
@@ -437,7 +448,7 @@ function NewReceivableDialog({
 						create.mutate({
 							name: str(form, "name") || DEFAULT_NAME,
 							debtorName: str(form, "debtorName"),
-							currency: str(form, "currency") || defaultCurrency,
+							currency,
 							originalAmountMinor: value,
 							currentBalanceMinor: value,
 							balanceDate: todayIso(),
@@ -463,7 +474,7 @@ function NewReceivableDialog({
 						label="Betrag"
 						value={amountText}
 						onChange={setAmountText}
-						currency={defaultCurrency}
+						currency={currency}
 						autoFocus={false}
 					/>
 					<div className="grid gap-4 min-[430px]:grid-cols-2">
@@ -511,7 +522,8 @@ function NewReceivableDialog({
 							<NativeSelect
 								id="nr-currency"
 								name="currency"
-								defaultValue={defaultCurrency}
+								value={currency}
+								onChange={(event) => setCurrency(event.currentTarget.value)}
 							>
 								{CURRENCIES.map((currency) => (
 									<option key={currency}>{currency}</option>
@@ -526,14 +538,16 @@ function NewReceivableDialog({
 							<Textarea id="nr-notes" name="notes" rows={2} />
 						</Field>
 					</div>
-					<Button
-						type="submit"
-						size="lg"
-						className="w-full"
-						disabled={create.isPending}
-					>
-						Hinzufügen
-					</Button>
+					<DialogFooter>
+						<Button
+							type="submit"
+							size="lg"
+							className="w-full"
+							disabled={create.isPending}
+						>
+							Hinzufügen
+						</Button>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>
@@ -575,10 +589,7 @@ function ReceivableDialog({
 	);
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent
-				title={row ? row.name : "Forderung hinzufügen"}
-				description="Erfasse den offenen Betrag. Jede spätere Änderung wird mit Datum im Verlauf gespeichert."
-			>
+			<DialogContent title={row ? row.name : "Forderung hinzufügen"}>
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -729,8 +740,8 @@ function ReceivableDialog({
 							defaultValue={row?.notes ?? ""}
 						/>
 					</Field>
-					<div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-						{row ? (
+					{row ? (
+						<div className="sm:col-span-2">
 							<Button
 								type="button"
 								variant="destructive"
@@ -742,21 +753,19 @@ function ReceivableDialog({
 							>
 								Löschen
 							</Button>
-						) : (
-							<span />
-						)}
-						<div className="flex gap-2">
-							<Button type="button" variant="ghost" onClick={onClose}>
-								Abbrechen
-							</Button>
-							<Button
-								type="submit"
-								disabled={create.isPending || update.isPending}
-							>
-								Speichern
-							</Button>
 						</div>
-					</div>
+					) : null}
+					<DialogFooter className="sm:col-span-2">
+						<Button type="button" variant="ghost" onClick={onClose}>
+							Abbrechen
+						</Button>
+						<Button
+							type="submit"
+							disabled={create.isPending || update.isPending}
+						>
+							Speichern
+						</Button>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>

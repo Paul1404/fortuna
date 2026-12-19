@@ -268,7 +268,7 @@ describe("reservePot", () => {
 		expect(pot?.full).toBe(true);
 		expect(pot?.percent).toBe(100);
 		expect(plain(reservePotText(pot as NonNullable<typeof pot>, "EUR"))).toBe(
-			"Reserve: 4.917,00 € von 4.917,00 € — voll",
+			"Reserve: 4.917,00 € von 4.917,00 € (voll)",
 		);
 	});
 
@@ -277,7 +277,7 @@ describe("reservePot", () => {
 		expect(pot?.full).toBe(false);
 		expect(pot?.percent).toBe(65);
 		expect(plain(reservePotText(pot as NonNullable<typeof pot>, "EUR"))).toBe(
-			"Reserve: 3.200,00 € von 4.917,00 € — 65 %",
+			"Reserve: 3.200,00 € von 4.917,00 € (65 %)",
 		);
 		// One cent short is never "100 %".
 		expect(reservePot(491_699, reserve)?.percent).toBe(99);
