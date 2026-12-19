@@ -368,7 +368,7 @@ function isActive(pathname: string, href: string, exact: boolean) {
 }
 
 const TAB_CLASS =
-	"relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-1 text-[10.5px] leading-tight outline-none focus-visible:outline-2 focus-visible:outline-focus";
+	"relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-1 text-[10.5px] max-[360px]:px-0.5 leading-tight outline-none focus-visible:outline-2 focus-visible:outline-focus";
 
 function TabGlow() {
 	return (
@@ -405,7 +405,7 @@ function PhoneTabBar({
 			aria-label="Schnellnavigation"
 			className="nav-surface on-navy fixed inset-x-0 bottom-0 z-40 border-t border-nav-border pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] [view-transition-name:nav-tabs] lg:hidden [:root[data-keyboard=open]_&]:hidden"
 		>
-			<ul className="mx-auto flex h-14 max-w-xl items-stretch gap-1 px-1.5 py-1">
+			<ul className="mx-auto flex h-14 max-w-xl items-stretch gap-1 px-1.5 py-1 max-[360px]:gap-0 max-[360px]:px-0.5 max-[360px]:[&>li]:min-w-11 max-[360px]:[&>li]:flex-auto">
 				{tabs.map((tab) => {
 					const active = !menuOpen && isActive(pathname, tab.href, tab.exact);
 					const Icon = tab.icon;

@@ -65,6 +65,24 @@ async function checkPhoneLayout(page: Page, route: string, failures: string[]) {
 		const root = document.documentElement;
 		if (root.scrollWidth > root.clientWidth)
 			problems.add("page scrolls sideways");
+		for (const tab of document.querySelectorAll<HTMLElement>(
+			'nav[aria-label="Schnellnavigation"] li > :is(a,button)',
+		)) {
+			const label = tab.lastElementChild;
+			if (!label || !tab.offsetWidth) continue;
+			const box = tab.getBoundingClientRect();
+			const text = label.getBoundingClientRect();
+			if (
+				box.width < 44 ||
+				box.height < 44 ||
+				text.height >
+					Number.parseFloat(getComputedStyle(label).lineHeight) + 1 ||
+				text.left < box.left - 1 ||
+				text.right > box.right + 1 ||
+				label.scrollWidth > label.clientWidth + 1
+			)
+				problems.add(`tab does not fit: ${label.textContent}`);
+		}
 		for (const element of document.querySelectorAll<HTMLElement>(
 			'input, textarea, select, [data-slot="button"], table[data-stacked]',
 		)) {
