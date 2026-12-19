@@ -31,7 +31,12 @@ export type DeskTask = {
 };
 
 /** How quickly a part of net worth can become spendable money. */
-export type LiquidityTier = "now" | "days" | "locked" | "sellable";
+export type LiquidityTier =
+	| "now"
+	| "exchange"
+	| "otherDepot"
+	| "locked"
+	| "sellable";
 
 export type LiquidityItem = {
 	id: string;

@@ -111,7 +111,17 @@ function balanceSheet(): NetWorthInput {
 				cashValuationAt: "2026-09-26T10:00:00Z",
 				portfolioValueMinor: 5_000_000,
 				portfolioValuationAt: "2026-09-26T10:00:00Z",
-				holdings: [],
+				holdings: [
+					{
+						id: "etf",
+						name: "ETF",
+						isin: "DE0000000000",
+						valueMinor: 4_500_000,
+						currency: "EUR",
+						valuationAt: null,
+						confidence: "provider_reported",
+					},
+				],
 			},
 		],
 		assets: [
@@ -176,9 +186,9 @@ const contracts = [
 	},
 ];
 
-function structure() {
+function structure(netWorth = balanceSheet()) {
 	return liquidityStructure({
-		netWorth: balanceSheet(),
+		netWorth,
 		contracts,
 		assetSyncSources: new Map([["watch-1", "remise"]]),
 		receivableDueDates: new Map([["loan-to-max", "2027-03-01"]]),
@@ -200,20 +210,41 @@ describe("liquidity structure", () => {
 			"account:paypal",
 			"account:tagesgeld",
 			"account:usd",
+			"depot-cash:scalable",
 		]);
 		// The dollar cash is converted exactly as net worth converts it.
 		expect(now.find((item) => item.id === "account:usd")?.valueMinor).toBe(
 			10_000,
 		);
-		expect(structure().totals.now).toBe(1_200_000 + 2_000_000 + 5_000 + 10_000);
+		expect(structure().totals.now).toBe(
+			1_200_000 + 2_000_000 + 5_000 + 10_000 + 400_000,
+		);
 	});
 
-	it("counts broker cash and listed securities as days", () => {
-		const days = structure().items.filter((item) => item.tier === "days");
-		expect(days.map((item) => [item.id, item.valueMinor])).toEqual([
-			["depot:scalable", 5_000_000],
-			["depot-cash:scalable", 400_000],
-		]);
+	it.each([
+		[0, 0, 5_000_000],
+		[6_000_000, 5_000_000, 0],
+	])(
+		"bounds exchange value for holdings worth %i",
+		(value, exchange, otherDepot) => {
+			const nw = balanceSheet();
+			const depot = nw.providerAccounts?.[0];
+			if (!depot) throw new Error("Missing test depot");
+			if (!value) depot.holdings = [];
+			else depot.holdings[0].valueMinor = value;
+			const result = structure(nw);
+			expect(result.totals).toMatchObject({ exchange, otherDepot });
+			expect(result.items.reduce((sum, item) => sum + item.valueMinor, 0)).toBe(
+				computeNetWorth(nw).totalAssetsMinor,
+			);
+		},
+	);
+
+	it("separates broker cash, securities and the unallocated portfolio remainder", () => {
+		expect(structure().totals).toMatchObject({
+			exchange: 4_500_000,
+			otherDepot: 500_000,
+		});
 		// The manual account mirrored by the broker snapshot is not counted twice.
 		expect(
 			structure().items.some((item) => item.id === "account:mirrored"),
@@ -265,7 +296,7 @@ describe("liquidity structure", () => {
 
 	it("orders tiers from now to sellable", () => {
 		const tiers = structure().items.map((item) => item.tier);
-		const order = ["now", "days", "locked", "sellable"];
+		const order = ["now", "exchange", "otherDepot", "locked", "sellable"];
 		expect(
 			[...tiers].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
 		).toEqual(tiers);

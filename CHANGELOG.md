@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.74.0 - 2026-12-19
+
+- Auf dem Dashboard zeigt die Breite der Bänder, wie viel jedes Konto und jeder Sachwert zum Gesamtvermögen beiträgt. Über die Gruppen öffnen Sie alle Positionen mit ihren Beträgen und Hinweisen.
+- Bei Scalable sehen Sie Guthaben, börslich handelbare Wertpapiere und nicht einzeln ausgewiesene Depotwerte getrennt. Der Hinweis zum Verkauf erklärt, wann Sie den Erlös wieder anlegen oder auszahlen können.
+
 ## 0.73.0 - 2026-12-19
 
 - Beim Öffnen des Dashboards führt ein Lichtbogen zur Eigenkapitalquote. Darunter zeichnet sich der Vermögensverlauf ab. Die Beträge stehen sofort fest, und alle Aktionen sind direkt verfügbar.

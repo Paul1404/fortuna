@@ -10,6 +10,7 @@ import {
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CategoryReviewDialog } from "@/components/category-review";
+import { LiquidityFlow } from "@/components/charts/liquidity-flow";
 import { InvestDialog } from "@/components/investment-advice";
 import { ReservePot } from "@/components/reserve-pot";
 import { Badge } from "@/components/ui/badge";
@@ -22,13 +23,12 @@ import type {
 	DeskFiled,
 	DeskTask,
 	DeskToday,
-	LiquidityTier,
 } from "@/domain/desk-contract";
 import { Money, useFormat } from "@/lib/format";
 import { reportError, useInvalidateAll } from "@/lib/forms";
+import { hrefLink } from "@/lib/href-link";
 import { useObservationReads } from "@/lib/observation-reads";
 import { orpc } from "@/lib/orpc";
-import { cn } from "@/lib/utils";
 
 /* ── Filed ────────────────────────────────────────────────────────────────── */
 
@@ -279,18 +279,6 @@ function TaskRow({
 	);
 }
 
-/**
- * The domain hands out hrefs with a query ("/debts?highlight=…"); the
- * router wants the path and the search apart, or the query ends up encoded
- * into the path.
- */
-function hrefLink(href: string): { to: string; search?: never } {
-	const [to, query] = href.split("?");
-	return query
-		? { to, search: Object.fromEntries(new URLSearchParams(query)) as never }
-		: { to };
-}
-
 function TaskAction({ task, onOpen }: { task: DeskTask; onOpen: () => void }) {
 	const action = task.action;
 	if (action.kind === "observation")
@@ -379,38 +367,6 @@ function LoadingDialog({ title }: { title: string }) {
 
 /* ── Wie flüssig ist das Vermögen ─────────────────────────────────────────── */
 
-const TIERS: {
-	tier: LiquidityTier;
-	label: string;
-	hint: string;
-	color: string;
-}[] = [
-	{
-		tier: "now",
-		label: "Sofort",
-		hint: "heute verfügbar",
-		color: "var(--fortuna-chart-1)",
-	},
-	{
-		tier: "days",
-		label: "In Tagen",
-		hint: "nach Verkauf oder Kündigungsfrist",
-		color: "var(--fortuna-chart-3)",
-	},
-	{
-		tier: "locked",
-		label: "Gebunden",
-		hint: "erst ab einem Datum",
-		color: "var(--fortuna-chart-6)",
-	},
-	{
-		tier: "sellable",
-		label: "Verkäuflich",
-		hint: "nur über einen Verkauf",
-		color: "var(--fortuna-chart-4)",
-	},
-];
-
 function LiquidityCard({
 	today,
 	onInvest,
@@ -418,139 +374,13 @@ function LiquidityCard({
 	today: DeskToday;
 	onInvest: (() => void) | null;
 }) {
-	const f = useFormat();
 	const { liquidity } = today;
 	const currency = liquidity.baseCurrency;
-	const [showItems, setShowItems] = useState(false);
-	const positive = TIERS.reduce(
-		(sum, { tier }) => sum + Math.max(0, liquidity.totals[tier]),
-		0,
-	);
 	return (
 		<Card>
 			<CardHeader title="Wie flüssig ist das Vermögen" />
 			<CardBody className="space-y-4">
-				{positive > 0 ? (
-					<div
-						className="flex h-3 w-full overflow-hidden rounded-[2px] bg-surface-sunken"
-						role="img"
-						aria-label={TIERS.map(
-							({ tier, label }) =>
-								`${label} ${f.money(liquidity.totals[tier], currency)}`,
-						).join(", ")}
-					>
-						{TIERS.map(({ tier, color }) => {
-							const share = Math.max(0, liquidity.totals[tier]) / positive;
-							return share > 0 ? (
-								<div
-									key={tier}
-									className="h-full border-r border-surface last:border-r-0"
-									style={{ width: `${share * 100}%`, background: color }}
-								/>
-							) : null;
-						})}
-					</div>
-				) : null}
-				{/* On a phone each tier is one line with its total; the positions
-				    behind them open on request, or the card ran four screens. */}
-				<div className="grid gap-4 max-sm:gap-0 max-sm:divide-y max-sm:divide-border sm:grid-cols-2 xl:grid-cols-4">
-					{TIERS.map(({ tier, label, hint, color }) => {
-						const items = liquidity.items.filter((item) => item.tier === tier);
-						return (
-							<section key={tier} className="min-w-0 max-sm:py-2.5">
-								<div className="flex items-baseline justify-between gap-3 sm:block">
-									<div className="flex items-center gap-2">
-										<span
-											aria-hidden
-											className="size-2.5 shrink-0 rounded-[2px]"
-											style={{ background: color }}
-										/>
-										<h3 className="label-caps">{label}</h3>
-									</div>
-									<p className="amount font-semibold sm:mt-1 sm:text-lg">
-										<Money
-											amountMinor={liquidity.totals[tier]}
-											currency={currency}
-										/>
-									</p>
-								</div>
-								<p className="text-[11px] text-text-muted">
-									{positive > 0
-										? `${f
-												.percent(
-													(Math.max(0, liquidity.totals[tier]) / positive) *
-														100,
-													0,
-												)
-												.replace("+", "")} · ${hint}`
-										: hint}
-								</p>
-								{items.length ? (
-									<ul
-										className={cn(
-											"mt-2 space-y-1.5",
-											!showItems && "max-sm:hidden",
-										)}
-									>
-										{items.map((item) => (
-											<li key={item.id} className="text-[13px]">
-												<div className="flex items-baseline justify-between gap-2">
-													{item.href ? (
-														<Link
-															{...hrefLink(item.href)}
-															className="min-w-0 break-words text-text hover:text-brand hover:underline"
-														>
-															{item.name}
-														</Link>
-													) : (
-														<span className="min-w-0 break-words text-text">
-															{item.name}
-														</span>
-													)}
-													<Money
-														amountMinor={item.valueMinor}
-														currency={currency}
-														weight="medium"
-														className="shrink-0 text-[13px]"
-													/>
-												</div>
-												{tier === "locked" && item.availableFrom ? (
-													<p className="text-[11px] text-text-muted">
-														ab {f.date(item.availableFrom)}
-													</p>
-												) : null}
-												{item.note ? (
-													<p className="break-words text-[11px] text-text-muted">
-														{item.note}
-													</p>
-												) : null}
-											</li>
-										))}
-									</ul>
-								) : (
-									<p
-										className={cn(
-											"mt-2 text-[11px] text-text-muted",
-											!showItems && "max-sm:hidden",
-										)}
-									>
-										—
-									</p>
-								)}
-							</section>
-						);
-					})}
-				</div>
-				<Button
-					variant="ghost"
-					size="sm"
-					className="w-full sm:hidden"
-					aria-expanded={showItems}
-					onClick={() => setShowItems((current) => !current)}
-				>
-					{showItems ? "Positionen ausblenden" : "Positionen zeigen"}
-					<ChevronDown className={cn(showItems && "rotate-180")} />
-				</Button>
+				<LiquidityFlow liquidity={liquidity} />
 				{today.reservePot ? (
 					<ReservePot
 						pot={today.reservePot}
