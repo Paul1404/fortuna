@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.76.1 - 2026-12-19
+
+- Unter Einstellungen > Datenquellen können Sie Kataster und Remise erneut verbinden, ohne die bisherige Verbindung zu trennen. Eine ausstehende Remise-Freigabe können Sie wiederholen oder abbrechen.
+- Kataster lässt sich auch verbinden, wenn die Übersicht keine Angaben zu Vorfällen liefert.
+
 ## 0.76.0 - 2026-12-19
 
 - Dashboard und Vermögen berücksichtigen das Depot samt Guthaben im Verlauf. Fortuna speichert den Tagesstand auch dann, wenn Sie die App nicht öffnen.

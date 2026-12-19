@@ -1,4 +1,5 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { addMonths, todayIso } from "@/domain/dates";
@@ -19,11 +20,16 @@ import { completeEnableBankingConnection } from "@/server/services/enable-bankin
 import {
 	disconnectKataster,
 	getKatasterSummary,
+	storeKatasterConnection,
 } from "@/server/services/kataster";
 import { storeEnableBankingCredential } from "@/server/services/provider-credentials";
 import {
+	beginRemiseConnection,
+	cancelRemiseConnection,
 	completeRemiseConnection,
 	disconnectRemise,
+	failRemiseConnection,
+	getRemiseConnectionStatus,
 	syncRemiseConnection,
 } from "@/server/services/remise";
 import {
@@ -40,6 +46,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 	await db
 		.delete(externalConnections)
 		.where(eq(externalConnections.userId, userId));
@@ -390,4 +397,161 @@ it.each([
 	expect(row?.lastError).not.toContain("private detail");
 	await expect(syncRemiseConnection(userId)).rejects.toThrow();
 	expect(request).toHaveBeenCalledTimes(expected === "error" ? 2 : 1);
+});
+
+function mockTools(payload: Record<string, unknown>) {
+	vi.spyOn(Client.prototype, "connect").mockResolvedValue(undefined);
+	return vi
+		.spyOn(Client.prototype, "callTool")
+		.mockImplementation(async ({ name }) => ({
+			content: [{ type: "text", text: JSON.stringify(payload[name]) }],
+		}));
+}
+
+it("restores the original Remise session across retries and commits a verified inventory once", async () => {
+	const original = encryptSecret(
+		JSON.stringify({ kind: "token", accessToken: "fixture" }),
+	);
+	await db.insert(externalConnections).values({
+		userId,
+		provider: "remise",
+		clientId: "original",
+		providerConnectionId: "original",
+		status: "expired",
+		encryptedSecret: original,
+	});
+	const row = () =>
+		db.query.externalConnections.findFirst({
+			where: eq(externalConnections.userId, userId),
+		});
+	vi.stubGlobal("fetch", async (url: string) =>
+		Response.json(
+			url.endsWith("/register")
+				? { client_id: "replacement" }
+				: { access_token: "fixture", refresh_token: "fixture" },
+		),
+	);
+	const begin = async () => {
+		const url = new URL((await beginRemiseConnection(userId)).redirectUrl);
+		expect(url.searchParams.get("scope")).toBe("remise:read offline_access");
+		expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+		return String(url.searchParams.get("state"));
+	};
+	const status = () => getRemiseConnectionStatus(userId);
+	const first = await begin();
+	const attempt = (await status()).attempt;
+	const second = await begin();
+	await cancelRemiseConnection(userId, String(attempt));
+	await failRemiseConnection(first, "Abgebrochen");
+	await expect(completeRemiseConnection(first, "fixture")).rejects.toThrow();
+	expect((await row())?.providerConnectionId).toBe(second);
+	await cancelRemiseConnection(userId, String((await status()).attempt));
+	expect(await row()).toMatchObject({
+		status: "expired",
+		clientId: "original",
+		encryptedSecret: original,
+	});
+	await failRemiseConnection(await begin(), "Abgebrochen");
+	expect((await row())?.encryptedSecret).toBe(original);
+	const timestamp = new Date().toISOString();
+	const tools = mockTools({
+		remise_fortuna_sync: {
+			mode: "fortuna-sync",
+			observedAt: timestamp,
+			currency: "EUR",
+			items: [
+				{
+					slug: "test",
+					sku: "item",
+					title: "Test",
+					lifecycle: "published",
+					quantity: 1,
+					valuation: 12,
+					valuationBasis: "target-price",
+					acquisitionCost: null,
+					updatedAt: timestamp,
+				},
+			],
+		},
+	});
+	tools.mockRejectedValueOnce(new Error("offline"));
+	const failed = await begin();
+	await expect(completeRemiseConnection(failed, "fixture")).rejects.toThrow();
+	await failRemiseConnection(failed, "Fehler");
+	expect((await row())?.encryptedSecret).toBe(original);
+	for (let i = 0; i < 2; i++) {
+		const state = await begin();
+		await completeRemiseConnection(state, "fixture");
+		await failRemiseConnection(state, "Fehler");
+		expect(await status()).toMatchObject({
+			configured: true,
+			status: "active",
+			assetCount: 1,
+		});
+	}
+});
+
+it("checks Kataster before replacing credentials and refuses a late renewal after disconnect", async () => {
+	const original = encryptSecret("{}");
+	await db.insert(externalConnections).values({
+		userId,
+		provider: "kataster",
+		status: "expired",
+		encryptedSecret: original,
+	});
+	const row = () =>
+		db.query.externalConnections.findFirst({
+			where: eq(externalConnections.userId, userId),
+		});
+	const period = "2026-12";
+	const totals = {
+		period,
+		totalCostCents: 100,
+		totalChargeCents: 120,
+		totalMarginCents: 20,
+	};
+	const tools = mockTools({
+		overview: { ...totals, resources: 2 },
+		margin_summary: { ...totals, rows: [], unallocatedCostCents: 100 },
+		billing_readiness: {
+			period,
+			ready: true,
+			unassigned: [],
+			unpriced: [],
+			uncoveredPools: [],
+		},
+	});
+	const save = () =>
+		storeKatasterConnection(userId, {
+			baseUrl: "https://example.invalid",
+			token: "fixture".repeat(5),
+		});
+	tools.mockRejectedValueOnce(new Error("offline"));
+	await expect(save()).rejects.toThrow();
+	expect((await row())?.encryptedSecret).toBe(original);
+	await save();
+	await save();
+	expect(await getKatasterSummary(userId)).toMatchObject({
+		resources: 2,
+		openIncidents: undefined,
+		workerAlive: undefined,
+		assetStatus: undefined,
+	});
+	tools.mockImplementationOnce(async () => {
+		await disconnectKataster(userId);
+		return {
+			content: [
+				{
+					type: "text",
+					text: JSON.stringify({
+						...totals,
+						rows: [],
+						unallocatedCostCents: 100,
+					}),
+				},
+			],
+		};
+	});
+	await expect(save()).rejects.toThrow("geändert");
+	expect((await row())?.status).toBe("disconnected");
 });

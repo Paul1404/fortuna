@@ -927,6 +927,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   authenticated layout files bookings so the owner can undo them.
 - Remise and Kataster reuse the connection row on reconnect. Guard late
   writes by the session ciphertext or pending OAuth state, never by ID alone.
+  Keep the original encrypted Remise session inside the pending PKCE
+  envelope across retries. Restore it on cancellation or failure. Only the
+  current state can activate a replacement with its first inventory.
+  Kataster overview may omit incident counts, worker health and asset status.
   Commit Remise asset changes and the successful sync status together.
   A Remise inventory HTTP 400 does not invalidate OAuth. On a refresh HTTP
   400 retry only explicit server_error or temporarily_unavailable responses.

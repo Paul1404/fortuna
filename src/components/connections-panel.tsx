@@ -124,6 +124,7 @@ export function ConnectionsPanel({
 	}, []);
 	const [enableBankingOpen, setEnableBankingOpen] = useState(false);
 	const [uploadingKey, setUploadingKey] = useState(false);
+	const [renewKataster, setRenewKataster] = useState(false);
 	const [connectingKataster, setConnectingKataster] = useState(false);
 	const [scalableDevicePrompt, setScalableDevicePrompt] = useState<{
 		url: string;
@@ -273,6 +274,14 @@ export function ConnectionsPanel({
 	const connectRemise = useMutation(
 		orpc.remise.connect.mutationOptions({
 			onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
+			onError: reportError,
+		}),
+	);
+	const cancelRemise = useMutation(
+		orpc.remise.cancel.mutationOptions({
+			onSuccess: async () => {
+				await invalidate();
+			},
 			onError: reportError,
 		}),
 	);
@@ -782,107 +791,123 @@ export function ConnectionsPanel({
 				<CardHeader
 					title="Kataster"
 					subtitle="Hosting-Kosten, Abrechnung und Marge direkt in Fortuna"
-					action={
-						<Badge
-							variant={
-								katasterStatus.status === "expired"
-									? "negative"
-									: katasterStatus.configured
-										? "positive"
-										: "default"
-							}
-						>
-							{katasterStatus.status === "expired"
-								? "Abgelaufen"
-								: katasterStatus.configured
-									? "verbunden"
-									: "nicht verbunden"}
-						</Badge>
-					}
+					action={<IntegrationBadge status={katasterStatus.status} />}
 				/>
 				<CardBody className="space-y-4">
-					<form
-						className="grid gap-3 sm:grid-cols-2"
-						onSubmit={async (event) => {
-							event.preventDefault();
-							const form = event.currentTarget;
-							setConnectingKataster(true);
-							try {
-								const response = await fetch("/api/integrations/kataster", {
-									method: "POST",
-									body: new FormData(form),
-								});
-								if (!response.ok)
-									throw new Error(
-										(await response.text()) ||
-											"Kataster konnte nicht verbunden werden",
-									);
-								form.reset();
-								await invalidate();
-								toast.success("Kataster verbunden und geprüft");
-							} catch (error) {
-								reportError(error);
-							} finally {
-								setConnectingKataster(false);
-							}
-						}}
-					>
-						<Field label="Kataster-Adresse" htmlFor="kataster-url">
-							<Input
-								id="kataster-url"
-								name="baseUrl"
-								type="url"
-								defaultValue={katasterStatus.baseUrl}
-								required
-							/>
-						</Field>
-						<Field
-							label={
-								katasterStatus.configured
-									? "Neues Nur-Lese-Token"
-									: "Nur-Lese-Token"
-							}
-							htmlFor="kataster-token"
-						>
-							<Input
-								id="kataster-token"
-								name="token"
-								type="password"
-								autoComplete="off"
-								required
-							/>
-						</Field>
-						<p className="text-xs text-text-muted sm:col-span-2">
-							Das Token ist in den Kataster-Einstellungen verfügbar. Fortuna
-							prüft und speichert es verschlüsselt. Die Betriebsübersicht zählt
-							nicht zum Nettovermögen.
-						</p>
-						<div className="flex flex-wrap justify-between gap-2 sm:col-span-2">
-							<div className="flex gap-2">
-								{katasterStatus.configured ? (
-									<Button
-										type="button"
-										variant="ghost"
-										disabled={disconnectKataster.isPending}
-										onClick={() => {
-											if (
-												confirm(
-													"Kataster trennen? Das gespeicherte Token wird gelöscht; die Betriebsübersicht ist danach leer.",
-												)
-											)
-												disconnectKataster.mutate(undefined);
-										}}
-									>
-										Trennen
-									</Button>
-								) : null}
-							</div>
-							<Button type="submit" disabled={connectingKataster}>
-								<Building2 />{" "}
-								{katasterStatus.configured ? "Token ersetzen" : "Verbinden"}
+					{katasterStatus.configured && !renewKataster ? (
+						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								disabled={disconnectKataster.isPending}
+								onClick={() => setRenewKataster(true)}
+							>
+								<Link2 /> Erneut verbinden
+							</Button>
+							<Button
+								type="button"
+								variant="ghost"
+								disabled={disconnectKataster.isPending}
+								onClick={() => {
+									if (
+										confirm(
+											"Kataster trennen? Das gespeicherte Token wird gelöscht; die Betriebsübersicht ist danach leer.",
+										)
+									)
+										disconnectKataster.mutate(undefined);
+								}}
+							>
+								Trennen
 							</Button>
 						</div>
-					</form>
+					) : (
+						<>
+							<p className="text-sm text-text-secondary">
+								Öffnen Sie die{" "}
+								<a
+									className="text-brand underline"
+									href={new URL("/settings", katasterStatus.baseUrl).href}
+									target="_blank"
+									rel="noreferrer"
+								>
+									Kataster-Einstellungen
+								</a>{" "}
+								und erstellen Sie unter „MCP-Zugriffstoken“ ein neues Token ohne
+								Schreibzugriff. Kopieren Sie es hierher. Fortuna speichert es
+								erst nach erfolgreicher Prüfung verschlüsselt.
+							</p>
+							<form
+								className="grid gap-3 sm:grid-cols-2"
+								onSubmit={async (event) => {
+									event.preventDefault();
+									const form = event.currentTarget;
+									setConnectingKataster(true);
+									try {
+										const response = await fetch("/api/integrations/kataster", {
+											method: "POST",
+											body: new FormData(form),
+										});
+										if (!response.ok)
+											throw new Error(
+												(await response.text()) ||
+													"Kataster konnte nicht verbunden werden",
+											);
+										form.reset();
+										setRenewKataster(false);
+										await invalidate();
+										toast.success("Kataster verbunden und geprüft");
+									} catch (error) {
+										reportError(error);
+									} finally {
+										setConnectingKataster(false);
+									}
+								}}
+							>
+								<Field label="Kataster-Adresse" htmlFor="kataster-url">
+									<Input
+										id="kataster-url"
+										name="baseUrl"
+										type="url"
+										defaultValue={katasterStatus.baseUrl}
+										required
+									/>
+								</Field>
+								<Field
+									label={
+										katasterStatus.configured
+											? "Neues Nur-Lese-Token"
+											: "Nur-Lese-Token"
+									}
+									htmlFor="kataster-token"
+								>
+									<Input
+										id="kataster-token"
+										name="token"
+										type="password"
+										autoComplete="new-password"
+										required
+									/>
+								</Field>
+								<div className="flex flex-wrap gap-2 sm:col-span-2">
+									<Button type="submit" disabled={connectingKataster}>
+										<Building2 />
+										{connectingKataster
+											? "Prüfung läuft…"
+											: "Prüfen und verbinden"}
+									</Button>
+									{katasterStatus.configured && (
+										<Button
+											type="button"
+											variant="ghost"
+											disabled={connectingKataster}
+											onClick={() => setRenewKataster(false)}
+										>
+											Abbrechen
+										</Button>
+									)}
+								</div>
+							</form>
+						</>
+					)}
 				</CardBody>
 			</Card>
 			{paypalViaBank ? (
@@ -915,23 +940,7 @@ export function ConnectionsPanel({
 				<CardHeader
 					title="Remise"
 					subtitle="Verkaufsbestand automatisch als Sachwerte übernehmen"
-					action={
-						<Badge
-							variant={
-								remiseStatus.status === "expired"
-									? "negative"
-									: remiseStatus.configured
-										? "positive"
-										: "default"
-							}
-						>
-							{remiseStatus.status === "expired"
-								? "Abgelaufen"
-								: remiseStatus.configured
-									? "verbunden"
-									: "nicht verbunden"}
-						</Badge>
-					}
+					action={<IntegrationBadge status={remiseStatus.status} />}
 				/>
 				<CardBody className="space-y-3">
 					<p className="text-sm text-text-secondary">
@@ -940,7 +949,9 @@ export function ConnectionsPanel({
 						freigegebenen Angebotspreis. Abgeschlossene Gegenstände werden aus
 						dem aktiven Nettovermögen genommen.
 					</p>
-					{remiseStatus.configured ? (
+					{remiseStatus.configured ||
+					remiseStatus.lastError ||
+					remiseStatus.assetCount > 0 ? (
 						<div className="rounded-md border border-border bg-surface-sunken p-3 text-xs text-text-secondary">
 							<p>
 								{remiseStatus.assetCount} Sachwerte
@@ -954,17 +965,54 @@ export function ConnectionsPanel({
 						</div>
 					) : null}
 					<div className="flex flex-wrap gap-2">
+						<Button
+							type="button"
+							onClick={() => connectRemise.mutate({})}
+							disabled={
+								connectRemise.isPending ||
+								cancelRemise.isPending ||
+								disconnectRemise.isPending ||
+								syncRemise.isPending
+							}
+						>
+							<Link2 />
+							{remiseStatus.attempt
+								? "Erneut versuchen"
+								: remiseStatus.configured ||
+										remiseStatus.status === "expired" ||
+										remiseStatus.status === "error"
+									? "Erneut verbinden"
+									: "Mit Remise verbinden"}
+						</Button>
+						{remiseStatus.attempt && (
+							<Button
+								type="button"
+								variant="ghost"
+								disabled={connectRemise.isPending || cancelRemise.isPending}
+								onClick={() => {
+									if (remiseStatus.attempt)
+										cancelRemise.mutate({ attempt: remiseStatus.attempt });
+								}}
+							>
+								Abbrechen
+							</Button>
+						)}
 						{remiseStatus.configured ? (
 							<>
-								<Button
-									type="button"
-									onClick={() => syncRemise.mutate({})}
-									disabled={
-										syncRemise.isPending || remiseStatus.status === "expired"
-									}
-								>
-									<RefreshCw /> Abgleichen
-								</Button>
+								{remiseStatus.status !== "expired" && (
+									<Button
+										variant="outline"
+										type="button"
+										onClick={() => syncRemise.mutate({})}
+										disabled={
+											syncRemise.isPending ||
+											connectRemise.isPending ||
+											disconnectRemise.isPending
+										}
+									>
+										<RefreshCw /> Abgleichen
+									</Button>
+								)}
 								<Button
 									type="button"
 									variant="ghost"
@@ -976,20 +1024,16 @@ export function ConnectionsPanel({
 										)
 											disconnectRemise.mutate({});
 									}}
-									disabled={disconnectRemise.isPending}
+									disabled={
+										disconnectRemise.isPending ||
+										connectRemise.isPending ||
+										syncRemise.isPending
+									}
 								>
 									Trennen
 								</Button>
 							</>
-						) : (
-							<Button
-								type="button"
-								onClick={() => connectRemise.mutate({})}
-								disabled={connectRemise.isPending}
-							>
-								<Link2 /> Mit Remise verbinden
-							</Button>
-						)}
+						) : null}
 					</div>
 				</CardBody>
 			</Card>
@@ -1215,4 +1259,12 @@ export function ConnectionsPanel({
 			</Dialog>
 		</div>
 	);
+}
+
+function IntegrationBadge({ status }: { status: string | null }) {
+	if (status === "active") return <Badge variant="positive">Verbunden</Badge>;
+	if (status === "pending") return <Badge>Freigabe ausstehend</Badge>;
+	if (status === "expired" || status === "error")
+		return <Badge variant="negative">{SOURCE_STATUS_LABELS[status]}</Badge>;
+	return <Badge>Nicht verbunden</Badge>;
 }

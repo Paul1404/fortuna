@@ -73,8 +73,10 @@ export function KatasterSummary() {
 								: `${kataster.readinessIssues} offene Punkte`}
 						</p>
 						<p className="text-xs text-text-muted">
-							{kataster.openIncidents} Vorfälle · {kataster.resources}{" "}
-							Ressourcen
+							{kataster.openIncidents !== undefined
+								? `${kataster.openIncidents} Vorfälle, `
+								: null}
+							{kataster.resources} Ressourcen
 						</p>
 					</div>
 				</div>

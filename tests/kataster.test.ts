@@ -35,6 +35,9 @@ describe("Kataster integration", () => {
 			},
 		);
 		expect(result).toMatchObject({
+			openIncidents: 1,
+			workerAlive: true,
+			assetStatus: { healthy: 4 },
 			period: "2026-09",
 			totalCostMinor: 1500,
 			totalChargeMinor: 2000,
