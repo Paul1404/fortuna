@@ -131,9 +131,14 @@ export function receivableStatus(row: {
 	sourceStatus: "pending" | "cancelled" | "confirmed";
 	isActive: boolean;
 	currentBalanceMinor: number;
+	settledAt: string | null;
 }) {
+	if (!row.isActive) {
+		if (row.sourceStatus === "confirmed" && row.currentBalanceMinor === 0)
+			return "beglichen";
+		return row.settledAt ? "erledigt" : "inaktiv";
+	}
 	if (row.sourceStatus === "pending") return "vorgemerkt";
 	if (row.sourceStatus === "cancelled") return "Zahlung weggefallen";
-	if (row.isActive) return "offen";
-	return row.currentBalanceMinor === 0 ? "beglichen" : "inaktiv";
+	return "offen";
 }

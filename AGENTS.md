@@ -888,6 +888,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   Repayment history may be written only for confirmed claims. Metadata edits
   must never set isActive or settledAt. Older inactive rows can still carry
   a positive amount. Only a confirmed zero balance means settled.
+  An inactive claim with settledAt otherwise means Erledigt. Session-only
+  receivables.finish closes pending or cancelled claims without balance history.
+  Split inactive rows before checking source status. Only active pending claims
+  can follow a bank booking into confirmed balances.
 - Enable Banking CNCL and RJCT transactions are dropped at mapping; only BOOK
   is booked. A provider pending row is deleted only under
   `unreportedPendingIds` (`src/domain/pending.ts`), and the read reaches back

@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.76.1 - 2026-12-19
+
+- Vorgemerkte Forderungen und Forderungen zu weggefallenen Zahlungen können Sie als erledigt markieren. Sie bleiben unter „Erledigt“, auch wenn die Bank später bucht. Fortuna erfasst dabei keine Rückzahlung.
+
 ## 0.75.0 - 2026-12-19
 
 - Auf dem Dashboard und unter Anlegen zeigt ein Ring, wie viel Ihrer Reserve gedeckt ist. Daneben sehen Sie das verfügbare Guthaben, das Ziel und gegebenenfalls den Fehlbetrag. Die Berechnung lässt sich aufklappen.
