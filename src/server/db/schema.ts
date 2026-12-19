@@ -1001,6 +1001,8 @@ export const transactions = pgTable(
 			onDelete: "set null",
 		}),
 		categorySource: categorySourceEnum("category_source"),
+		aiReviewed: boolean("ai_reviewed").default(false).notNull(),
+		aiRetryAt: timestamp("ai_retry_at", { withTimezone: true }),
 		type: transactionTypeEnum("type").default("payment").notNull(),
 		status: transactionStatusEnum("status").default("booked").notNull(),
 		// Both legs of an internal transfer share a transfer group id.

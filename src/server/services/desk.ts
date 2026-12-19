@@ -39,6 +39,13 @@ const FILE_LIMIT = 2_000;
  */
 export async function fileCertain(userId: string): Promise<DeskFiled> {
 	const review = await categoryReview(userId, { limit: FILE_LIMIT });
+	return fileReviewed(userId, review);
+}
+
+export async function fileReviewed(
+	userId: string,
+	review: Awaited<ReturnType<typeof categoryReview>>,
+) {
 	const picks = review.certain.filter(
 		(row) => row.suggestion?.certain === true,
 	);
@@ -85,6 +92,7 @@ export async function fileCertain(userId: string): Promise<DeskFiled> {
 						),
 						isNull(transactions.categoryId),
 						isNull(transactions.transferGroupId),
+						sql`${transactions.type} <> 'transfer'`,
 						sql`${transactions.categorySource} is distinct from 'manual'`,
 					),
 				)
@@ -131,14 +139,8 @@ export async function fileCertainAfterImport(
 	}
 }
 
-/**
- * Takes back what Hr. Körner filed, on the rows that are still exactly as he
- * left them. `auto` is only ever written together with its category by
- * `fileCertain` on an uncategorised row, and everything else that changes the
- * category also changes the source — an owner edit to `manual`, a rule or
- * transfer pairing to `rule` — so a row still `auto` still carries the
- * category he gave it. Anything else is left alone.
- */
+// Clearing a category is itself an owner decision. Keep that marker across
+// later imports and visits, including when a deterministic rule still matches.
 export async function unfile(
 	userId: string,
 	transactionIds: readonly string[],
@@ -146,12 +148,14 @@ export async function unfile(
 	if (transactionIds.length === 0) return { cleared: 0 };
 	const rows = await db
 		.update(transactions)
-		.set({ categoryId: null, categorySource: null })
+		.set({ categoryId: null, categorySource: "manual" })
 		.where(
 			and(
 				eq(transactions.userId, userId),
 				inArray(transactions.id, [...transactionIds]),
-				eq(transactions.categorySource, "auto"),
+				inArray(transactions.categorySource, ["auto", "ai"]),
+				isNull(transactions.transferGroupId),
+				sql`${transactions.type} <> 'transfer'`,
 			),
 		)
 		.returning({ id: transactions.id });
