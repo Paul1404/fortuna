@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.71.2 - 2026-12-19
+
+- Beim Bankabgleich und CSV-Import gelten verschiedene Zahlungen mit der Referenz „NOTPROVIDED“ nicht mehr allein deshalb als Duplikate. Bei mehrdeutigen Datumsangaben berücksichtigt die CSV-Vorschau auch die weiteren Beispielzeilen.
+- Wenn die Bank eine Vormerkung endgültig bucht, bleiben eigene Buchungstexte auch bei einem geänderten Betrag erhalten. Wechselt die Referenz, übernimmt Fortuna bei übereinstimmenden Buchungsdaten die neue Referenz und die zusätzlichen Bankangaben.
+- Leere Felder in den Bankdetails löschen keine vorhandenen Angaben mehr.
+
 ## 0.71.1 - 2026-12-19
 
 - Nach einer langen oder abgebrochenen Antwort können Sie im Chat weiterfragen. Der sichtbare Verlauf bleibt vollständig.
