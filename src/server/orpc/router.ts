@@ -916,7 +916,9 @@ export const router = {
 		at: authed
 			.input(v.object({ date: isoDate }))
 			.handler(({ context, input }) =>
-				netWorthSvc.netWorthAt(context.user.id, input.date),
+				netWorthSvc
+					.netWorthAt(context.user.id, input.date)
+					.then(netWorthSvc.publicHistory),
 			),
 		/** Where the change came from over a period, and the savings streak. */
 		progress: authed

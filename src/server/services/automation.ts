@@ -20,9 +20,11 @@ import {
 } from "./hr-koerner";
 import { getKatasterSummary } from "./kataster";
 import { lastFullMonth, recapCashflow } from "./monthly-recap";
+import { captureWorthDay } from "./net-worth";
 import { runRecurringDetection } from "./recurring";
 import { syncRemiseConnection } from "./remise";
 import {
+	refreshBrokerHistory,
 	scalableMarketPulse,
 	syncScalableHostedConnection,
 } from "./scalable-hosted";
@@ -185,6 +187,12 @@ export async function runAutomation(userId: string) {
 			run: async () => {
 				if (await syncScalableHostedConnection(userId, true)) changed = true;
 			},
+		},
+		{ task: "worth", minutes: 5, run: () => captureWorthDay(userId) },
+		{
+			task: "broker-history",
+			minutes: 360,
+			run: () => refreshBrokerHistory(userId),
 		},
 		{ task: "close", minutes: 5, run: () => captureClose(userId) },
 		{

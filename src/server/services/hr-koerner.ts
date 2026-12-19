@@ -42,7 +42,7 @@ import {
 	transactions,
 } from "@/server/db/schema";
 import { cashflowReport } from "./cashflow";
-import { currentNetWorth, netWorthAt, providerHistoryGap } from "./net-worth";
+import { currentNetWorth, netWorthAt } from "./net-worth";
 import { costingRecurring, type RecurringRow } from "./recurring";
 import { getSettings } from "./settings";
 
@@ -644,11 +644,10 @@ export async function weeklyReport(userId: string) {
 		asOf: today,
 		baseCurrency: current.baseCurrency,
 		netWorthMinor: current.netWorthMinor,
-		// A depot enters the history only on the day it is first read, so the
-		// week-on-week figure would announce its whole value as a gain.
 		netWorthChangeMinor:
-			!providerHistoryGap(current) &&
-			(weekAgo.totalAssetsMinor !== 0 || weekAgo.totalLiabilitiesMinor !== 0)
+			!current.unconvertedCurrencies.length &&
+			weekAgo.coverage !== "gap" &&
+			weekAgo.coverage !== "partial"
 				? current.netWorthMinor - weekAgo.netWorthMinor
 				: null,
 		cashMinor: current.cashMinor,

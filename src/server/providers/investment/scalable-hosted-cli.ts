@@ -362,6 +362,13 @@ export function cancelScalableDeviceLogin(userId: string): void {
 
 function allowedReadArgs(args: string[]): boolean {
 	if (args[0] !== "broker") return false;
+	if (
+		args.length === 4 &&
+		args[1] === "chart" &&
+		args[2] === "--timeframe" &&
+		args[3] === "max"
+	)
+		return true;
 	if (["overview", "holdings", "cash-breakdown"].includes(args[1] ?? ""))
 		return args.length === 2;
 	if (
@@ -551,10 +558,20 @@ export async function readScalableHoldingsPulse(
 	auth: ScalableCliAuthFiles,
 	onRefresh: (updated: ScalableCliAuthFiles) => Promise<void>,
 ) {
+	return readBrokerSeries(auth, onRefresh, "holdings");
+}
+
+export async function readBrokerSeries(
+	auth: ScalableCliAuthFiles,
+	onRefresh: (updated: ScalableCliAuthFiles) => Promise<void>,
+	kind: "holdings" | "chart",
+) {
 	const files = await workspace(auth);
 	try {
 		const response = await readCommand(
-			["broker", "holdings"],
+			kind === "chart"
+				? ["broker", "chart", "--timeframe", "max"]
+				: ["broker", "holdings"],
 			files.env,
 			files.root,
 		).catch(async (error: unknown) => {

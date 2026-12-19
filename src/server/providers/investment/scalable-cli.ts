@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { todayIso } from "@/domain/dates";
 import { parseDecimalToMinor } from "@/domain/money";
 
 export class ScalableSnapshotError extends Error {}
@@ -374,4 +375,49 @@ export function parseScalableCliBundle(bundle: ScalableCliBundle) {
 		capabilities: ["holdings", "cash", "transactions", "portfolio_valuation"],
 		warnings,
 	};
+}
+
+export function parsePortfolioChart(value: unknown, today = todayIso()) {
+	const { envelope, projected } = result(value, "chart");
+	const accountId = string(envelope.account_id);
+	const portfolioId = string(envelope.portfolio_id);
+	const points = projected.data_points;
+	if (
+		!accountId ||
+		!portfolioId ||
+		projected.target !== "portfolio" ||
+		projected.timeframe !== "max" ||
+		!Array.isArray(points) ||
+		points.length !== projected.point_count ||
+		points.length > 6999
+	)
+		throw new ScalableSnapshotError("Invalid portfolio chart");
+	const days = [];
+	let previous = "";
+	for (const item of [projected.closing_reference_point, ...points]) {
+		const point = object(item);
+		const at = timestamp(point?.timestamp_utc);
+		const total = money(point?.valuation);
+		if (
+			!at ||
+			!/(Z|[+-]\d\d:\d\d)$/.test(String(point?.timestamp_utc)) ||
+			typeof point?.valuation !== "number" ||
+			total === null ||
+			total < 0
+		)
+			throw new ScalableSnapshotError("Invalid portfolio close");
+		const date = todayIso(at);
+		if (date <= previous || date > today)
+			throw new ScalableSnapshotError("Invalid portfolio date");
+		previous = date;
+		if (date < today)
+			days.push({
+				date,
+				portfolioMinor: total,
+				quotedAt: at,
+				cashMinor: null,
+				currency: "EUR",
+			});
+	}
+	return { accountId, portfolioId, days };
 }

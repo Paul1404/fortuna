@@ -10,11 +10,9 @@ import { listAccounts } from "./accounts";
 import { cashflowReport } from "./cashflow";
 import { cashflowForecast } from "./forecast";
 import {
-	currentNetWorth,
+	comparableHistory,
 	holdingsBreakdown,
-	netWorthAt,
-	netWorthHistory,
-	providerHistoryGap,
+	type NetWorthHistoryPoint,
 } from "./net-worth";
 import { upcomingRecurring } from "./recurring";
 import { getSettings } from "./settings";
@@ -42,25 +40,24 @@ export function cagr(
 
 export async function dashboard(userId: string) {
 	const today = todayIso();
-	const yearStart = `${today.slice(0, 4)}-01-01`;
+	const yearStart = addDays(`${today.slice(0, 4)}-01-01`, -1);
 	const [
 		settings,
-		netWorth,
-		history,
+		series,
 		accounts,
 		cashflow,
 		forecast,
 		upcoming,
 		recent,
-		dayAgo,
-		weekAgo,
-		monthAgo,
-		ytd,
 		holdings,
 	] = await Promise.all([
 		getSettings(userId),
-		currentNetWorth(userId),
-		netWorthHistory(userId, 12),
+		comparableHistory(userId, 12, "daily", [
+			addDays(today, -1),
+			addDays(today, -7),
+			addMonths(today, -1),
+			yearStart,
+		]),
 		listAccounts(userId),
 		cashflowReport(userId, {
 			from: startOfMonth(addMonths(today, -5)),
@@ -70,24 +67,26 @@ export async function dashboard(userId: string) {
 		cashflowForecast(userId, { horizonDays: 90 }),
 		upcomingRecurring(userId, 30),
 		listTransactions(userId, { limit: 10, includeTransfers: true }),
-		netWorthAt(userId, addDays(today, -1)),
-		netWorthAt(userId, addDays(today, -7)),
-		netWorthAt(userId, addMonths(today, -1)),
-		netWorthAt(userId, yearStart),
 		holdingsBreakdown(userId),
 	]);
-	const gap = providerHistoryGap(netWorth);
+	const {
+		current: netWorth,
+		extra: [dayAgo, weekAgo, monthAgo, ytd],
+	} = series;
+	const gap = netWorth.unconvertedCurrencies.length > 0;
+	const valid = (s: NetWorthHistoryPoint) =>
+		!gap && s.coverage !== "partial" && s.coverage !== "gap";
+	const history = series.history.filter(valid);
 	const delta = (
 		label: string,
 		date: string,
-		s: typeof netWorth,
+		s: NetWorthHistoryPoint,
 	): PeriodDelta => {
-		const has =
-			!gap && (s.totalAssetsMinor !== 0 || s.totalLiabilitiesMinor !== 0);
+		const has = valid(s) && s.coverage !== "close";
 		return {
 			label,
 			date,
-			netWorthMinor: has ? netWorth.netWorthMinor - s.netWorthMinor : null,
+			netWorthMinor: valid(s) ? netWorth.netWorthMinor - s.netWorthMinor : null,
 			assetsMinor: has ? netWorth.totalAssetsMinor - s.totalAssetsMinor : null,
 			liabilitiesMinor: has
 				? netWorth.totalLiabilitiesMinor - s.totalLiabilitiesMinor
@@ -99,8 +98,8 @@ export async function dashboard(userId: string) {
 	};
 	const thisMonth = cashflow.months[cashflow.months.length - 1];
 	const lastMonth = cashflow.months[cashflow.months.length - 2];
-	const first = history.find((h) => h.netWorthMinor !== 0) ?? null;
-	const yearAgo = history[0] ?? null;
+	const first = history[0] ?? null;
+	const yearAgo = valid(series.history[0]) ? series.history[0] : null;
 	const growthDays = first ? daysBetween(first.date, today) : 0;
 	return {
 		baseCurrency: settings.baseCurrency,
@@ -114,12 +113,11 @@ export async function dashboard(userId: string) {
 			delta("1 Monat", addMonths(today, -1), monthAgo),
 			delta("Seit Jahresbeginn", yearStart, ytd),
 		],
-		providerHistoryGap: gap,
+		yearAgo,
 		change: {
-			monthMinor:
-				!gap && (monthAgo.totalAssetsMinor || monthAgo.totalLiabilitiesMinor)
-					? netWorth.netWorthMinor - monthAgo.netWorthMinor
-					: null,
+			monthMinor: valid(monthAgo)
+				? netWorth.netWorthMinor - monthAgo.netWorthMinor
+				: null,
 			yearMinor:
 				yearAgo && !gap ? netWorth.netWorthMinor - yearAgo.netWorthMinor : null,
 		},
@@ -129,7 +127,7 @@ export async function dashboard(userId: string) {
 					? cagr(first.netWorthMinor, netWorth.netWorthMinor, growthDays)
 					: null,
 			investable:
-				first && !gap
+				first && first.coverage !== "close" && !gap
 					? cagr(
 							first.liquidNetWorthMinor,
 							netWorth.liquidNetWorthMinor,

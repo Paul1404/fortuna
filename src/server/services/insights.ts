@@ -3,7 +3,7 @@ import * as accountsSvc from "./accounts";
 import * as assetsSvc from "./assets";
 import * as contractsSvc from "./contracts";
 import * as liabilitiesSvc from "./liabilities";
-import { comparableHistory, providerHistoryGap } from "./net-worth";
+import { comparableHistory } from "./net-worth";
 import * as receivablesSvc from "./receivables";
 import { getSettings, loadFxTable } from "./settings";
 
@@ -18,17 +18,15 @@ export async function recapReport(
 	userId: string,
 	input: {
 		metric: RecapMetric;
-		interval: "monthly" | "quarterly" | "yearly";
+		interval: "daily" | "monthly" | "quarterly" | "yearly";
 		months: number;
 		mode: "totals" | "change";
 	},
 ) {
-	const { history, current } = await comparableHistory(userId, input.months);
-	const first = history[0];
-	const stride =
-		input.interval === "monthly" ? 1 : input.interval === "quarterly" ? 3 : 12;
-	const sampled = history.filter(
-		(_, index) => index % stride === 0 || index === history.length - 1,
+	const { history, current, unconverted } = await comparableHistory(
+		userId,
+		input.months,
+		input.interval,
 	);
 	const value = (row: (typeof history)[number]) =>
 		({
@@ -38,35 +36,68 @@ export async function recapReport(
 			cash: row.cashMinor,
 			liabilities: row.totalLiabilitiesMinor,
 		})[input.metric];
-	const points = sampled.map((row, index) => ({
-		date: row.date,
-		valueMinor:
-			input.mode === "change"
-				? index > 0
-					? value(row) - value(sampled[index - 1])
-					: 0
-				: value(row),
-	}));
+	const sampled = history.filter(
+		(row) =>
+			row.coverage !== "gap" &&
+			(row.coverage !== "close" || input.metric === "net_worth") &&
+			(row.coverage !== "combined" || input.metric !== "cash"),
+	);
+	const included = new Set(sampled);
+	const first = sampled.find((p) => p.coverage !== "partial");
 	const oldest = first?.date ?? null;
+	const points = history.flatMap((row, index) => {
+		if (!included.has(row)) return [];
+		const previous = history[index - 1];
+		const connected =
+			previous &&
+			included.has(previous) &&
+			(row.coverage === "partial") === (previous.coverage === "partial");
+		if (input.mode === "change" && !connected) return [];
+		return [
+			{
+				date: row.date,
+				valueMinor:
+					input.mode === "change" ? value(row) - value(previous) : value(row),
+				coverage: row.coverage,
+				breakBefore:
+					!connected ||
+					(input.mode === "change" &&
+						(!included.has(history[index - 2]) ||
+							(history[index - 2].coverage === "partial") !==
+								(previous.coverage === "partial"))),
+			},
+		];
+	});
+	const last = sampled.at(-1);
+	const delta =
+		first && last && first !== last && last.date === current.date
+			? value(last) - value(first)
+			: null;
 	const historyDays = oldest ? daysBetween(oldest, current.date) : 0;
 	return {
 		...input,
 		baseCurrency: current.baseCurrency,
 		points,
 		current,
-		unconverted: Array.from(
-			new Set(sampled.flatMap((row) => row.unconvertedCurrencies)),
-		),
-		providerHistoryGap: providerHistoryGap(current),
-		// The period the owner picked is not the period the chart covers: the
-		// series starts at the first month with any data, so "10 Jahre" on an
-		// eight-month-old dataset is an eight-month change wearing a ten-year
-		// label.
-		coveredFrom: first?.date ?? null,
-		coveredMonths: history.length,
+		delta,
+		unconverted,
+		missingSplit:
+			input.metric === "cash" && history.some((p) => p.coverage === "combined"),
+		providerHistoryGap:
+			sampled.some((p) => p.coverage === "partial") ||
+			history.some(
+				(p, i) =>
+					i > 0 && p.coverage === "gap" && history[i - 1].coverage !== "gap",
+			),
+		coveredFrom: oldest,
+		coveredMonths: new Set(
+			sampled
+				.filter((p) => p.coverage !== "partial")
+				.map((p) => p.date.slice(0, 7)),
+		).size,
 		maturity: {
 			historyDays,
-			chartReady: points.length >= 2,
+			chartReady: points.length > 0,
 			growthReady: historyDays >= 30,
 		},
 	};

@@ -12,6 +12,7 @@ import {
 	accounts,
 	assetValuations,
 	bankConnections,
+	brokerDays,
 	copilotThreads,
 	externalConnections,
 	investmentSourceAccounts,
@@ -123,6 +124,7 @@ import { createRule } from "@/server/services/rules";
 import {
 	beginScalableHostedConnection,
 	disconnectScalableHosted,
+	refreshBrokerHistory,
 	saveScalableReadSessionRotation,
 	scalableHostedStatus,
 	scalableMarketPulse,
@@ -2319,6 +2321,8 @@ if [ "$1" = login ]; then
 fi
 if [ "$1" = broker ]; then
   case "$2" in
+    chart) [ "$*" = "broker chart --timeframe max --json" ] || exit 9
+      printf '%s' '{"ok":true,"data":{"account_id":"hosted-account","portfolio_id":"hosted-portfolio","result":{"target":"portfolio","timeframe":"max","point_count":1,"closing_reference_point":{"timestamp_utc":"2025-03-29T22:00:00Z","valuation":98.9999},"data_points":[{"timestamp_utc":"2025-03-30T21:00:00Z","valuation":101.0001}]}}}' ;;
     overview) printf '%s' '{"ok":true,"data":{"account_id":"hosted-account","portfolio_id":"hosted-portfolio","result":{"valuation":{"total":"100"},"timestamps":{"valuation_timestamp_utc":"${at}"}}}}' ;;
     holdings) echo holdings >> "${pulseCalls}"; printf '%s' '{"ok":true,"data":{"account_id":"hosted-account","portfolio_id":"hosted-portfolio","result":{"items":[{"isin":"IE00B4L5Y983","name":"Hosted ETF","quantity":"1","valuation":"100","valuation_currency":"EUR","quote_mid_price":"101","quote_currency":"EUR","quote_timestamp_utc":"${quoteAt}","quote_is_outdated":false}]}}}' ;;
     cash-breakdown) printf '%s' '{"ok":true,"data":{"account_id":"hosted-account","portfolio_id":"hosted-portfolio","result":{"cash_balance":"5"}}}' ;;
@@ -2383,6 +2387,18 @@ exit 9
 			expect((await currentNetWorth(userId)).netWorthMinor).toBe(
 				confirmed.netWorthMinor,
 			);
+			await refreshBrokerHistory(userId);
+			await refreshBrokerHistory(userId);
+			expect(
+				await db
+					.select({ date: brokerDays.date, total: brokerDays.chartMinor })
+					.from(brokerDays)
+					.where(eq(brokerDays.userId, userId))
+					.orderBy(brokerDays.date),
+			).toEqual([
+				{ date: "2025-03-29", total: 9900 },
+				{ date: "2025-03-30", total: 10100 },
+			]);
 			await disconnectScalableHosted(userId);
 			expect((await scalableMarketPulse(userId)).status).toBe("unavailable");
 			expect(await scalableHostedStatus(userId)).toMatchObject({

@@ -15,6 +15,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { percentChange } from "@/domain/money";
 import { GROWTH_PERIODS, type GrowthPeriod } from "@/domain/progress";
+import { historyLines } from "@/domain/worth-history";
 import { Delta, Money, useFormat } from "@/lib/format";
 import { indicativeNetWorth, useMarketPulse } from "@/lib/market-pulse";
 import { orpc } from "@/lib/orpc";
@@ -27,7 +28,7 @@ import { orpc } from "@/lib/orpc";
  */
 
 type Metric = "net_worth" | "assets" | "investable" | "cash" | "liabilities";
-type Interval = "monthly" | "quarterly" | "yearly";
+type Interval = "daily" | "monthly" | "quarterly" | "yearly";
 type Mode = "totals" | "change";
 type HistoryView = {
 	metric: Metric;
@@ -48,8 +49,8 @@ const METRICS = Object.keys(METRIC_LABELS) as Metric[];
 const MONTH_CHOICES = [6, 12, 24, 60, 120];
 const DEFAULT_VIEW: HistoryView = {
 	metric: "net_worth",
-	interval: "monthly",
-	months: 24,
+	interval: "daily",
+	months: 6,
 	mode: "totals",
 };
 const KPI_FIGURE = "text-[clamp(0.9375rem,4.2vw,1.375rem)]";
@@ -74,7 +75,9 @@ export const Route = createFileRoute("/_app/net-worth")({
 		metric: METRICS.includes(raw.metric as Metric)
 			? (raw.metric as Metric)
 			: undefined,
-		interval: ["monthly", "quarterly", "yearly"].includes(String(raw.interval))
+		interval: ["daily", "monthly", "quarterly", "yearly"].includes(
+			String(raw.interval),
+		)
 			? (raw.interval as Interval)
 			: undefined,
 		months: MONTH_CHOICES.includes(Number(raw.months))
@@ -122,7 +125,7 @@ function WealthPage() {
 	);
 	const { data: pulse } = useMarketPulse();
 	const f = useFormat();
-	const yearAgo = dashboard.history[0];
+	const yearAgo = dashboard.yearAgo;
 	const month = dashboard.deltas.find((period) => period.label === "1 Monat");
 	const setView = (patch: Partial<HistoryView>) =>
 		navigate({ search: { ...search, ...view, ...patch } });
@@ -134,7 +137,10 @@ function WealthPage() {
 				subtitle={`Gesamtvermögen abzüglich aller Verbindlichkeiten, ${f.date(nw.date)} · ${nw.baseCurrency}`}
 				actions={
 					<Button variant="outline" asChild>
-						<a href="/api/export/net-worth" download>
+						<a
+							href={`/api/export/net-worth?interval=${view.interval}&months=${view.months}`}
+							download
+						>
 							CSV exportieren
 						</a>
 					</Button>
@@ -160,13 +166,11 @@ function WealthPage() {
 						/>
 					}
 					detail={
-						!yearAgo ||
-						dashboard.change.yearMinor === null ||
-						(!yearAgo.totalAssetsMinor && !yearAgo.totalLiabilitiesMinor) ? (
+						!yearAgo || dashboard.change.yearMinor === null ? (
 							<span className="text-text-muted">Noch kein Vergleichswert</span>
 						) : (
 							<span className="text-text-muted">
-								Seit {f.date(yearAgo.date, "month")}{" "}
+								Seit {f.date(yearAgo.date)}{" "}
 								<Delta
 									amountMinor={dashboard.change.yearMinor}
 									pct={
@@ -414,19 +418,12 @@ function HistoryCard({
 		}
 	}, []);
 	const label = METRIC_LABELS[view.metric];
-	const first = recap.points[0];
-	const last = recap.points.at(-1);
-	const delta =
-		view.mode === "change"
-			? recap.points.reduce((sum, point) => sum + point.valueMinor, 0)
-			: first && last
-				? last.valueMinor - first.valueMinor
-				: 0;
+	const delta = recap.delta ?? 0;
 	// Less debt is the good direction.
 	const deltaTone = view.metric === "liabilities" ? -delta : delta;
 	const covered =
 		recap.coveredFrom && recap.coveredMonths > 0
-			? `Seit ${f.date(recap.coveredFrom, "month")}`
+			? `Seit ${f.date(recap.coveredFrom)}`
 			: null;
 
 	return (
@@ -435,7 +432,7 @@ function HistoryCard({
 				title="Verlauf"
 				subtitle={recap.maturity.chartReady ? covered : null}
 				action={
-					recap.maturity.chartReady ? (
+					recap.delta !== null ? (
 						<div className="text-right">
 							<p className="label-caps">Veränderung</p>
 							<Money
@@ -472,6 +469,7 @@ function HistoryCard({
 						value={view.interval}
 						onChange={(e) => onChange({ interval: e.target.value as Interval })}
 					>
+						<option value="daily">Täglich</option>
 						<option value="monthly">Monatlich</option>
 						<option value="quarterly">Quartalsweise</option>
 						<option value="yearly">Jährlich</option>
@@ -499,37 +497,50 @@ function HistoryCard({
 				{recap.maturity.chartReady ? (
 					<LineChart
 						ariaLabel={`Verlauf ${label}`}
-						series={[
-							{
-								key: view.metric,
-								label,
-								points: recap.points.map((point) => ({
-									x: point.date,
-									y: point.valueMinor,
-								})),
-								width: 1.5,
-								area: view.mode === "totals",
-								color:
-									view.metric === "liabilities"
-										? "var(--fortuna-negative)"
-										: undefined,
-							},
-						]}
-						xLabel={(x) => f.date(x, "month")}
+						series={historyLines(
+							recap.points,
+							label,
+							view.mode === "totals",
+							view.metric === "liabilities"
+								? "var(--fortuna-negative)"
+								: undefined,
+						)}
+						xLabel={(x) =>
+							f.date(
+								x,
+								view.interval === "daily" && view.months <= 12
+									? "short"
+									: "month",
+							)
+						}
 						zeroLine={view.mode === "change"}
 						height={235}
 					/>
 				) : (
 					<p className="py-12 text-center text-sm text-text-muted">
-						Der Verlauf benötigt mindestens zwei vergleichbare Stände.
+						Für diese Auswahl fehlen vergleichbare Stände.
 					</p>
 				)}
+				{recap.points.some(
+					(p) => p.coverage === "combined" || p.coverage === "reconstructed",
+				) ? (
+					<p className="text-xs text-text-secondary">
+						Frühere Stände sind aus Buchungen und Bewertungen rekonstruiert.
+						Tippen Sie auf einen Punkt, um die Quelle zu sehen.
+					</p>
+				) : null}
+				{recap.missingSplit ? (
+					<p className="text-xs text-text-secondary">
+						An Tagen mit nur einem Depotgesamtwert lässt sich das Guthaben nicht
+						getrennt ausweisen.
+					</p>
+				) : null}
 				{recap.providerHistoryGap ? (
 					<p className="flex items-start gap-2 text-xs leading-relaxed text-text-secondary">
 						<History aria-hidden className="mt-0.5 size-4 shrink-0" />
-						Der Verlauf enthält keine abgerufenen Depotbestände oder
-						Depotguthaben, weil frühere Werte fehlen. Manuell geführte Konten
-						zählen mit.
+						Fehlende Stände bleiben offen. Gestrichelte Abschnitte zeigen
+						Teilwerte ohne vollständiges Depot. Veränderungen setzen
+						vergleichbare Stände voraus.
 					</p>
 				) : null}
 				{recap.unconverted.length ? (

@@ -10,6 +10,7 @@ import {
 } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import {
+	parsePortfolioChart,
 	parseScalableHoldingsPulse,
 	ScalableSnapshotError,
 } from "@/server/providers/investment/scalable-cli";
@@ -17,6 +18,7 @@ import type { DevicePrompt } from "@/server/providers/investment/scalable-hosted
 import {
 	beginScalableDeviceLogin,
 	cancelScalableDeviceLogin,
+	readBrokerSeries,
 	readScalableBrokerSnapshot,
 	readScalableHoldingsPulse,
 	revokeScalableCliSession,
@@ -24,6 +26,7 @@ import {
 	ScalableCliError,
 	VALIDATION_EXIT_STATUS,
 } from "@/server/providers/investment/scalable-hosted-cli";
+import { storeBrokerDays } from "./broker-days";
 import {
 	disconnectInvestmentSource,
 	ingestScalableCliSnapshot,
@@ -676,5 +679,70 @@ export async function disconnectScalableHosted(userId: string) {
 	await disconnectInvestmentSource(userId);
 	logger.info("Scalable hosted session removed", {
 		event: "scalable.hosted.disconnected",
+	});
+}
+
+export async function refreshBrokerHistory(userId: string) {
+	await withScalableReadSessionLock(userId, async (lock) => {
+		const row = await connection(userId);
+		if (row?.status !== "active" || !row.encryptedSecret) return;
+		const claim = await claimScalableReadOperation(userId, lock);
+		if (
+			!claim ||
+			claim.connectionId !== row.id ||
+			claim.encryptedSecret !== row.encryptedSecret
+		)
+			return;
+		const raw = await readBrokerSeries(
+			parseSecret(claim.encryptedSecret),
+			saveScalableReadSessionRotation(
+				row.id,
+				claim.encryptedSecret,
+				claim.generation,
+			),
+			"chart",
+		);
+		await lock.assertHeld();
+		const chart = parsePortfolioChart(raw);
+		await db.transaction(async (tx) => {
+			const [active] = await tx
+				.select({ id: externalConnections.id })
+				.from(externalConnections)
+				.where(
+					and(
+						eq(externalConnections.id, row.id),
+						eq(externalConnections.status, "active"),
+						eq(externalConnections.scalableReadGeneration, claim.generation),
+					),
+				)
+				.for("update");
+			if (!active) throw new StaleScalableReadError();
+			const account = await tx.query.investmentSourceAccounts.findFirst({
+				where: and(
+					eq(investmentSourceAccounts.userId, userId),
+					eq(investmentSourceAccounts.provider, "scalable"),
+					eq(investmentSourceAccounts.method, "cli"),
+					eq(investmentSourceAccounts.status, "active"),
+					eq(
+						investmentSourceAccounts.sourceAccountId,
+						`broker:${chart.portfolioId}`,
+					),
+				),
+			});
+			if (
+				!account?.encryptedRawMetadata ||
+				JSON.parse(decryptSecret(account.encryptedRawMetadata)).accountId !==
+					chart.accountId
+			)
+				throw new Error("Portfolio identity mismatch");
+			if (chart.days.length)
+				await storeBrokerDays(
+					userId,
+					chart.days.map((day) => ({ ...day, accountId: account.id })),
+					"chart",
+					tx,
+				);
+			await lock.assertHeld();
+		});
 	});
 }

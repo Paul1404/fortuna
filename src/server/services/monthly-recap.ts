@@ -14,7 +14,7 @@ import {
 	transactions,
 } from "@/server/db/schema";
 import { cashflowReport } from "./cashflow";
-import { currentNetWorth, netWorthAt, providerHistoryGap } from "./net-worth";
+import { netWorthAt } from "./net-worth";
 
 /**
  * The recap stands on the desk on the first days of a month only: after
@@ -58,7 +58,7 @@ export async function monthlyRecap(
 	const from = `${month}-01`;
 	const to = endOfMonth(from);
 	const before = previousMonth(month);
-	const [{ cashflow, firstBooking }, observations, start, end, now] =
+	const [{ cashflow, firstBooking }, observations, start, end] =
 		await Promise.all([
 			recapCashflow(userId, month),
 			db
@@ -83,7 +83,6 @@ export async function monthlyRecap(
 				),
 			netWorthAt(userId, endOfMonth(`${before}-01`)),
 			netWorthAt(userId, to),
-			currentNetWorth(userId),
 		]);
 	const figures = cashflow.months[0] ?? {
 		incomeMinor: 0,
@@ -95,8 +94,9 @@ export async function monthlyRecap(
 		monthCovered(before, firstBooking) &&
 		cashflow.previousCoverage.monthsWithData > 0;
 	const top = cashflow.categories[0];
-	const hadHistory =
-		start.totalAssetsMinor !== 0 || start.totalLiabilitiesMinor !== 0;
+	const hadHistory = [start, end].every(
+		(p) => p.coverage !== "gap" && p.coverage !== "partial",
+	);
 	return composeMonthlyRecap({
 		month,
 		currency: cashflow.baseCurrency,
@@ -110,13 +110,11 @@ export async function monthlyRecap(
 				}
 			: null,
 		topCategory: top ? { name: top.name, amountMinor: top.amountMinor } : null,
-		// A connected depot is attached to today's snapshot only, so both
-		// month ends leave it out: the change is real, but only without it.
 		netWorth: hadHistory
 			? {
 					startMinor: start.netWorthMinor,
 					endMinor: end.netWorthMinor,
-					excludesDepot: providerHistoryGap(now),
+					excludesDepot: false,
 				}
 			: null,
 		observations,

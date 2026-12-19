@@ -1,3 +1,5 @@
+import { addDays } from "@/domain/dates";
+import { historyLines } from "@/domain/worth-history";
 import "@/components/dashboard-opening.css";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -115,13 +117,11 @@ function Desk() {
 			<FiledNote />
 			<div className="dashboard-details space-y-4 sm:space-y-5">
 				<DeskSections today={today}>
-					{hasAnything &&
-					!dashboard.providerHistoryGap &&
-					history.length > 1 ? (
+					{hasAnything && history.length > 1 ? (
 						<Card>
 							<CardHeader
 								title="Nettovermögen"
-								subtitle={`Seit ${f.date(history[0].date, "month")}`}
+								subtitle={`Seit ${f.date(history[0].date)}`}
 								action={
 									dashboard.change.monthMinor !== null ? (
 										<div className="text-xs text-text-muted">
@@ -137,19 +137,17 @@ function Desk() {
 									ariaLabel="Verlauf des Nettovermögens"
 									zeroLine={false}
 									height={180}
-									xLabel={(date) => f.date(date, "month")}
-									series={[
-										{
-											key: "net",
-											label: "Nettovermögen",
-											area: true,
-											width: 1.5,
-											points: history.map((point) => ({
-												x: point.date,
-												y: point.netWorthMinor,
-											})),
-										},
-									]}
+									xLabel={(date) => f.date(date, "short")}
+									series={historyLines(
+										history.map((p, i) => ({
+											...p,
+											valueMinor: p.netWorthMinor,
+											breakBefore:
+												i > 0 && addDays(history[i - 1].date, 1) !== p.date,
+										})),
+										"Nettovermögen",
+										true,
+									)}
 								/>
 							</CardBody>
 						</Card>

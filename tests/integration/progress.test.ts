@@ -10,6 +10,7 @@ import {
 } from "@/server/db/schema";
 import { createAccount } from "@/server/services/accounts";
 import { addValuation, createAsset } from "@/server/services/assets";
+import { storeBrokerDays } from "@/server/services/broker-days";
 import { cashflowReport } from "@/server/services/cashflow";
 import { createCategory } from "@/server/services/categories";
 import { recapReport } from "@/server/services/insights";
@@ -125,6 +126,20 @@ d("net-worth progress against PostgreSQL", () => {
 				cashValuationAt: new Date(),
 			})
 			.returning();
+		// These zeroes are documented opening balances, never inferred from silence.
+		await storeBrokerDays(
+			userId,
+			[opening, addDays(lastMonth, -1), addDays(startOfMonth(today), -1)].map(
+				(date) => ({
+					date,
+					currency: "EUR",
+					cashMinor: 0,
+					portfolioMinor: 0,
+					accountId: depot.id,
+				}),
+			),
+			"statement",
+		);
 		await db.insert(investmentSourceTransactions).values({
 			userId,
 			accountId: depot.id,
@@ -153,16 +168,14 @@ d("net-worth progress against PostgreSQL", () => {
 		} as const;
 		const recap = await recapReport(userId, input);
 		expect(recap.current.netWorthMinor).toBe(1_350_000);
-		expect(recap.points.map((p) => p.valueMinor)).toEqual([
-			0, 200_000, -50_000,
-		]);
+		expect(recap.points.map((p) => p.valueMinor)).toEqual([0, 200_000, 50_000]);
 		const cash = await recapReport(userId, {
 			...input,
 			metric: "cash",
 			mode: "totals",
 		});
 		expect(cash.points.map((p) => p.valueMinor)).toEqual([
-			100_000, 280_000, 230_000,
+			100_000, 100_000, 280_000, 240_000,
 		]);
 	});
 
@@ -233,7 +246,7 @@ d("net-worth progress against PostgreSQL", () => {
 				valueMinor: 12000,
 			});
 			const recap = await report();
-			expect(recap.points).toEqual([
+			expect(recap.points).toMatchObject([
 				{ date: "2026-02-28", valueMinor: 0 },
 				{ date: "2026-03-01", valueMinor: 12000 },
 			]);
@@ -255,8 +268,10 @@ d("net-worth progress against PostgreSQL", () => {
 				portfolioValueMinor: 7000,
 			});
 			const linked = await report();
+			expect(linked.delta).toBeNull();
+			expect(linked.points.at(-1)?.breakBefore).toBe(true);
 			expect(linked.current.totalAssetsMinor).toBe(19000);
-			expect(linked.points.map((p) => p.valueMinor)).toEqual([5000, 17000]);
+			expect(linked.points.map((p) => p.valueMinor)).toEqual([5000, 19000]);
 		} finally {
 			vi.useRealTimers();
 			await db.delete(user).where(eq(user.id, id));

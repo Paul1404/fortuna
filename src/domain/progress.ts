@@ -69,9 +69,8 @@ export function growthWindow(
 
 export type GrowthBreakdownInput = {
 	/**
-	 * Net worth without the broker depot, at the start and the end. The depot
-	 * has no value history (its snapshot is an observation of now), so it is
-	 * handled on its own below rather than appearing only at one end.
+	 * Net worth excluding the dated broker contribution at each endpoint.
+	 * The separate depot change below removes deposits from market gains.
 	 */
 	startNetWorthMinor: number;
 	endNetWorthMinor: number;
@@ -215,7 +214,7 @@ export function netBrokerDepositsMinor(
 	let total = 0;
 	for (const row of rows) {
 		if (row.date < from || row.date > to) continue;
-		if (/cancel|reject|fail|storn/i.test(row.status)) continue;
+		if (/cancel|reject|fail|storn|pending|revers/i.test(row.status)) continue;
 		if (row.kind === "deposit") total += Math.abs(row.amountMinor);
 		else if (row.kind === "withdrawal") total -= Math.abs(row.amountMinor);
 	}

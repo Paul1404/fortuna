@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import {
+	addDays,
 	addMonths,
 	endOfMonth,
-	minIso,
 	monthRange,
 	todayIso,
 } from "@/domain/dates";
@@ -24,12 +24,14 @@ import {
 	growthWindow,
 	netBrokerDepositsMinor,
 } from "@/domain/progress";
+import type { Coverage } from "@/domain/worth-history";
 import { db } from "@/server/db";
 import {
 	accountBalances,
 	accounts,
 	assets,
 	assetValuations,
+	brokerDays,
 	investmentSourceAccounts,
 	investmentSourcePositions,
 	investmentSourceTransactions,
@@ -37,13 +39,22 @@ import {
 	liabilityBalances,
 	receivableBalances,
 	receivables,
+	scalableMarketCloses,
 	transactions,
+	worthDays,
 } from "@/server/db/schema";
 import { getSettings, loadFxTable } from "./settings";
 
 type Loaded = Awaited<ReturnType<typeof loadHistories>>;
 
-async function loadHistories(userId: string) {
+async function loadHistories(
+	userId: string,
+	database: Pick<typeof db, "select"> = db,
+	config?: {
+		settings: Awaited<ReturnType<typeof getSettings>>;
+		fx: Awaited<ReturnType<typeof loadFxTable>>;
+	},
+) {
 	const [
 		settings,
 		fx,
@@ -59,9 +70,9 @@ async function loadHistories(userId: string) {
 		providerPositionRows,
 		txRows,
 	] = await Promise.all([
-		getSettings(userId),
-		loadFxTable(),
-		db
+		config?.settings ?? getSettings(userId),
+		config?.fx ?? loadFxTable(),
+		database
 			.select()
 			.from(accounts)
 			// Deactivating an account removes it from /accounts and from that
@@ -76,7 +87,7 @@ async function loadHistories(userId: string) {
 					eq(accounts.isActive, true),
 				),
 			),
-		db
+		database
 			.select({
 				accountId: accountBalances.accountId,
 				date: accountBalances.date,
@@ -86,8 +97,8 @@ async function loadHistories(userId: string) {
 			.innerJoin(accounts, eq(accounts.id, accountBalances.accountId))
 			.where(eq(accounts.userId, userId))
 			.orderBy(asc(accountBalances.date)),
-		db.select().from(assets).where(eq(assets.userId, userId)),
-		db
+		database.select().from(assets).where(eq(assets.userId, userId)),
+		database
 			.select({
 				assetId: assetValuations.assetId,
 				date: assetValuations.date,
@@ -97,8 +108,8 @@ async function loadHistories(userId: string) {
 			.innerJoin(assets, eq(assets.id, assetValuations.assetId))
 			.where(eq(assets.userId, userId))
 			.orderBy(asc(assetValuations.date)),
-		db.select().from(liabilities).where(eq(liabilities.userId, userId)),
-		db
+		database.select().from(liabilities).where(eq(liabilities.userId, userId)),
+		database
 			.select({
 				liabilityId: liabilityBalances.liabilityId,
 				date: liabilityBalances.date,
@@ -108,7 +119,7 @@ async function loadHistories(userId: string) {
 			.innerJoin(liabilities, eq(liabilities.id, liabilityBalances.liabilityId))
 			.where(eq(liabilities.userId, userId))
 			.orderBy(asc(liabilityBalances.date)),
-		db
+		database
 			.select()
 			.from(receivables)
 			.where(
@@ -117,7 +128,7 @@ async function loadHistories(userId: string) {
 					eq(receivables.sourceStatus, "confirmed"),
 				),
 			),
-		db
+		database
 			.select({
 				receivableId: receivableBalances.receivableId,
 				date: receivableBalances.date,
@@ -130,15 +141,15 @@ async function loadHistories(userId: string) {
 			)
 			.where(eq(receivables.userId, userId))
 			.orderBy(asc(receivableBalances.date)),
-		db
+		database
 			.select()
 			.from(investmentSourceAccounts)
 			.where(eq(investmentSourceAccounts.userId, userId)),
-		db
+		database
 			.select()
 			.from(investmentSourcePositions)
 			.where(eq(investmentSourcePositions.userId, userId)),
-		db
+		database
 			.select({
 				accountId: transactions.accountId,
 				date: transactions.bookingDate,
@@ -231,7 +242,7 @@ function accountKnownFrom(
 	data: Loaded,
 	account: Loaded["accountRows"][number],
 ): string {
-	let first = account.createdAt.toISOString().slice(0, 10);
+	let first = todayIso(account.createdAt);
 	const observation = data.balancesByAccount.get(account.id)?.[0]?.date;
 	if (observation && observation < first) first = observation;
 	// A wallet's ledger is not complete: PayPal reports only its outgoing
@@ -269,11 +280,16 @@ export async function currentNetWorthInput(userId: string): Promise<{
 	};
 }
 
-function snapshotInputAt(data: Loaded, date: string): NetWorthInput {
+function snapshotInputAt(
+	data: Loaded,
+	date: string,
+	today = todayIso(),
+	knownFrom?: Map<string, string>,
+): NetWorthInput {
 	// Provider snapshots are current observations, not a reconstructed historical
 	// price series. Do not back-cast today's broker valuation into prior months.
 	const providerAccounts =
-		date === todayIso()
+		date === today
 			? (() => {
 					const eligible = preferredSourceAccounts(
 						data.providerAccountRows.filter((a) => a.provider === "scalable"),
@@ -317,7 +333,9 @@ function snapshotInputAt(data: Loaded, date: string): NetWorthInput {
 		baseCurrency: data.settings.baseCurrency,
 		fx: data.fx,
 		accounts: data.accountRows
-			.filter((a) => accountKnownFrom(data, a) <= date)
+			.filter(
+				(a) => (knownFrom?.get(a.id) ?? accountKnownFrom(data, a)) <= date,
+			)
 			.map((a) => ({
 				id: a.id,
 				name: a.name,
@@ -378,8 +396,7 @@ function snapshotInputAt(data: Loaded, date: string): NetWorthInput {
 			// An inactive liability is over by today whatever its end date says:
 			// a closed loan once kept its contractual term end, years ahead.
 			.filter(
-				(l) =>
-					l.isActive || (l.endDate && l.endDate > date && date < todayIso()),
+				(l) => l.isActive || (l.endDate && l.endDate > date && date < today),
 			)
 			.flatMap((l) => {
 				const v = valueAt(data.balancesByLiability.get(l.id) ?? [], date);
@@ -399,86 +416,262 @@ function snapshotInputAt(data: Loaded, date: string): NetWorthInput {
 	};
 }
 
-/** Full totals cannot be compared to dates without broker readings. */
-export function providerHistoryGap(snapshot: NetWorthBreakdown): boolean {
-	return snapshot.providerBreakdown.length > 0;
-}
-
 export async function currentNetWorth(
 	userId: string,
 ): Promise<NetWorthBreakdown> {
-	const data = await loadHistories(userId);
-	return snapshotAt(data, todayIso());
+	return snapshotAt(await loadHistories(userId), todayIso());
 }
 
-export type NetWorthHistoryPoint = {
-	date: string;
-	netWorthMinor: number;
-	totalAssetsMinor: number;
-	totalLiabilitiesMinor: number;
-	liquidNetWorthMinor: number;
-	cashMinor: number;
-	investmentsMinor: number;
-	physicalMinor: number;
-	receivablesMinor: number;
-};
-
-/** Month-end snapshots for the last `months` months plus today. */
-export async function netWorthHistory(
-	userId: string,
-	months = 24,
-): Promise<NetWorthHistoryPoint[]> {
-	const data = await loadHistories(userId);
-	return monthEnds(months, todayIso()).map((date) => {
-		const s = snapshotAt(data, date);
-		return {
-			date,
-			netWorthMinor: s.netWorthMinor,
-			totalAssetsMinor: s.totalAssetsMinor,
-			totalLiabilitiesMinor: s.totalLiabilitiesMinor,
-			liquidNetWorthMinor: s.liquidNetWorthMinor,
-			cashMinor: s.cashMinor,
-			investmentsMinor: s.investmentsMinor,
-			physicalMinor: s.physicalMinor,
-			receivablesMinor: s.receivablesMinor,
-		};
-	});
-}
-
-function monthEnds(months: number, today: string) {
-	return monthRange(addMonths(today, -months), today).map((m) =>
-		minIso(endOfMonth(`${m}-01`), today),
+export async function captureWorthDay(userId: string) {
+	const [settings, fx] = await Promise.all([
+		getSettings(userId),
+		loadFxTable(),
+	]);
+	await db.transaction(
+		async (tx) => {
+			const observedAt = new Date();
+			const date = todayIso(observedAt);
+			const data = await loadHistories(userId, tx, { settings, fx });
+			const snapshot = snapshotAt(data, date);
+			if (
+				snapshot.unconvertedCurrencies.length ||
+				todayIso() !== date ||
+				snapshot.providerBreakdown.some(
+					(p) =>
+						!data.providerAccountRows.some(
+							(a) =>
+								a.id === p.accountId &&
+								a.cashBalanceMinor !== null &&
+								a.portfolioValueMinor !== null,
+						),
+				)
+			)
+				return;
+			await tx
+				.insert(worthDays)
+				.values({ userId, date, observedAt, snapshot })
+				.onConflictDoUpdate({
+					target: [worthDays.userId, worthDays.date],
+					set: { observedAt, snapshot },
+					setWhere: lt(worthDays.observedAt, observedAt),
+				});
+		},
+		{ isolationLevel: "repeatable read" },
 	);
 }
 
-// Keep manually tracked accounts on both sides, including a linked account
-// that the provider replaces only in today's full balance sheet.
-export async function comparableHistory(userId: string, months: number) {
-	const data = await loadHistories(userId);
-	const today = todayIso();
-	const current = snapshotAt(data, today);
-	const history: NetWorthBreakdown[] = [];
-	for (const date of monthEnds(months, today)) {
-		const input = snapshotInputAt(data, date);
-		if (
-			!history.length &&
-			!input.accounts.length &&
-			!input.assets.length &&
-			!input.receivables?.length &&
-			!input.liabilities.length
-		)
-			continue;
-		history.push(computeNetWorth({ ...input, providerAccounts: [] }));
-	}
-	return { current, history };
+type Dated = NetWorthBreakdown & { coverage: Coverage };
+export type NetWorthHistoryPoint = Pick<
+	Dated,
+	| "date"
+	| "coverage"
+	| "netWorthMinor"
+	| "totalAssetsMinor"
+	| "totalLiabilitiesMinor"
+	| "liquidNetWorthMinor"
+	| "cashMinor"
+	| "investmentsMinor"
+	| "physicalMinor"
+	| "receivablesMinor"
+>;
+function point({
+	date,
+	coverage,
+	netWorthMinor,
+	totalAssetsMinor,
+	totalLiabilitiesMinor,
+	liquidNetWorthMinor,
+	cashMinor,
+	investmentsMinor,
+	physicalMinor,
+	receivablesMinor,
+}: NetWorthHistoryPoint): NetWorthHistoryPoint {
+	return {
+		date,
+		coverage,
+		netWorthMinor,
+		totalAssetsMinor,
+		totalLiabilitiesMinor,
+		liquidNetWorthMinor,
+		cashMinor,
+		investmentsMinor,
+		physicalMinor,
+		receivablesMinor,
+	};
 }
 
-export async function netWorthAt(
+async function timeline(userId: string, data: Loaded) {
+	const today = todayIso();
+	const currentInput = snapshotInputAt(data, today);
+	const current = computeNetWorth(currentInput);
+	const sources = currentInput.providerAccounts ?? [];
+	const [saved, balances, closes] = await Promise.all([
+		db.select().from(worthDays).where(eq(worthDays.userId, userId)),
+		db.select().from(brokerDays).where(eq(brokerDays.userId, userId)),
+		db
+			.select({
+				date: scalableMarketCloses.date,
+				currency: scalableMarketCloses.currency,
+				net: scalableMarketCloses.confirmedNetWorthMinor,
+			})
+			.from(scalableMarketCloses)
+			.where(eq(scalableMarketCloses.userId, userId)),
+	]);
+	const actual = new Map(saved.map((s) => [s.date, s.snapshot]));
+	const broker = new Map(balances.map((b) => [`${b.accountId}/${b.date}`, b]));
+	const confirmed = new Map(
+		closes
+			.filter((c) => c.currency === current.baseCurrency)
+			.map((c) => [c.date, c.net]),
+	);
+	const knownFrom = new Map(
+		data.accountRows.map((a) => [a.id, accountKnownFrom(data, a)]),
+	);
+	function at(date: string): Dated {
+		if (date === today)
+			return {
+				...current,
+				coverage: current.unconvertedCurrencies.length ? "gap" : "actual",
+			};
+		const stored = actual.get(date);
+		if (
+			stored &&
+			stored.baseCurrency === current.baseCurrency &&
+			stored.providerBreakdown.length === sources.length &&
+			sources.every((a) =>
+				stored.providerBreakdown.some((b) => b.accountId === a.id),
+			)
+		)
+			return { ...stored, coverage: "actual" };
+		const input = snapshotInputAt(data, date, today, knownFrom);
+		let combined = false;
+		let missing = false;
+		const providers = sources.flatMap((a) => {
+			const day = broker.get(`${a.id}/${date}`);
+			if (!day) {
+				missing = true;
+				return [];
+			}
+			if (day.cashMinor === null) combined = true;
+			return [
+				{
+					...a,
+					currency: day.currency,
+					cashBalanceMinor: day.cashMinor,
+					portfolioValueMinor: day.portfolioMinor,
+					cashValuationAt: null,
+					portfolioValuationAt: null,
+					holdings: [],
+				},
+			];
+		});
+		const snapshot = computeNetWorth({ ...input, providerAccounts: providers });
+		const known =
+			input.accounts.length ||
+			input.assets.length ||
+			input.receivables?.length ||
+			input.liabilities.length ||
+			providers.length;
+		if (missing || !known || snapshot.unconvertedCurrencies.length) {
+			const net = confirmed.get(date);
+			if (net !== undefined && sources.length)
+				return { ...snapshot, netWorthMinor: net, coverage: "close" };
+			return {
+				...snapshot,
+				coverage:
+					missing &&
+					known &&
+					(!brokerStart || date < brokerStart) &&
+					!snapshot.unconvertedCurrencies.length
+						? "partial"
+						: "gap",
+			};
+		}
+		return { ...snapshot, coverage: combined ? "combined" : "reconstructed" };
+	}
+	// Include saved balances in the coverage window even when a later chart is shorter.
+	const brokerStart = sources
+		.map(
+			(a) =>
+				[
+					...balances.filter((b) => b.accountId === a.id).map((b) => b.date),
+					...saved
+						.filter(
+							(s) =>
+								s.snapshot.baseCurrency === current.baseCurrency &&
+								s.snapshot.providerBreakdown.some((p) => p.accountId === a.id),
+						)
+						.map((s) => s.date),
+				].sort()[0],
+		)
+		.filter(Boolean)
+		.sort()
+		.at(-1);
+	return { at, today, current, brokerStart };
+}
+
+export type HistoryInterval = "daily" | "monthly" | "quarterly" | "yearly";
+export async function comparableHistory(
 	userId: string,
-	date: string,
-): Promise<NetWorthBreakdown> {
-	const data = await loadHistories(userId);
-	return snapshotAt(data, date);
+	months: number,
+	interval: HistoryInterval = "monthly",
+	extra: string[] = [],
+) {
+	const { today, current, at, brokerStart } = await timeline(
+		userId,
+		await loadHistories(userId),
+	);
+	const start = addMonths(today, -months);
+	const dates: string[] = [];
+	if (interval === "daily") {
+		for (let date = start; date < today; date = addDays(date, 1))
+			dates.push(date);
+	} else {
+		const stride =
+			interval === "yearly" ? 12 : interval === "quarterly" ? 3 : 1;
+		dates.push(start);
+		for (const m of monthRange(start, today)) {
+			const end = endOfMonth(`${m}-01`);
+			if (end > start && end < today && Number(m.slice(5)) % stride === 0)
+				dates.push(end);
+		}
+	}
+	if (
+		brokerStart &&
+		brokerStart > start &&
+		brokerStart < today &&
+		!dates.includes(brokerStart)
+	) {
+		dates.push(brokerStart);
+		dates.sort();
+	}
+	dates.push(today);
+	const missingCurrencies = new Set<string>();
+	const history = dates.map((date) => {
+		const s = at(date);
+		for (const c of s.unconvertedCurrencies) missingCurrencies.add(c);
+		return point(s);
+	});
+	return {
+		current,
+		history,
+		unconverted: [...missingCurrencies],
+		extra: extra.map((date) => point(at(date))),
+	};
+}
+
+export async function netWorthHistory(
+	userId: string,
+	months = 24,
+	interval: HistoryInterval = "monthly",
+) {
+	return (await comparableHistory(userId, months, interval)).history
+		.filter((p) => p.coverage !== "gap")
+		.map(publicHistory);
+}
+
+export async function netWorthAt(userId: string, date: string) {
+	return (await timeline(userId, await loadHistories(userId))).at(date);
 }
 
 export type Holding = {
@@ -662,36 +855,45 @@ export type GrowthFacts = {
 	} | null;
 };
 
-/**
- * Everything the growth breakdown needs from the balance sheet, on one
- * consistent basis. Past net worth never contains the depot (its snapshot is
- * an observation of now), so both ends are read without it and the depot is
- * reported separately: its value today, zero before its first broker
- * activity (the sync reads the full history), unknown otherwise.
- */
 export async function growthFacts(
 	userId: string,
 	period: GrowthPeriod,
 ): Promise<GrowthFacts | null> {
 	const data = await loadHistories(userId);
 	const today = todayIso();
+	const { at, brokerStart } = await timeline(userId, data);
 	const known = [
+		brokerStart,
 		...data.accountRows.map((account) => accountKnownFrom(data, account)),
 		...[...data.valuationsByAsset.values()].map((rows) => rows[0]?.date),
 	].filter((date): date is string => Boolean(date));
 	const dataFrom = known.length
 		? known.reduce((a, b) => (a < b ? a : b))
 		: null;
-	const window = growthWindow(period, today, dataFrom);
+	const window = growthWindow(
+		period,
+		today,
+		brokerStart && dataFrom && brokerStart > dataFrom ? brokerStart : dataFrom,
+	);
 	if (!window) return null;
 
 	const inputAt = (date: string) => snapshotInputAt(data, date);
-	const withoutDepot = (input: NetWorthInput) =>
-		computeNetWorth({ ...input, providerAccounts: [] });
+
+	const start = at(window.startDate);
+	const end = at(window.endDate);
+	if (
+		[start, end].some(
+			(s) =>
+				s.coverage === "gap" ||
+				s.coverage === "partial" ||
+				s.coverage === "close",
+		)
+	)
+		return null;
+	const depotValue = (s: Dated) =>
+		s.providerBreakdown.reduce((sum, p) => sum + p.totalMinor, 0);
 	const startInput = inputAt(window.startDate);
 	const endInput = inputAt(window.endDate);
-	const endWithout = withoutDepot(endInput);
-
 	const base = data.settings.baseCurrency;
 	const conv = (amount: number, currency: string, date: string) => {
 		const r = data.fx.convert(amount, currency, base, date);
@@ -742,24 +944,9 @@ export async function growthFacts(
 				amountMinor: conv(row.amountMinor, row.currency, date),
 			};
 		});
-		const firstActivity = activity.length
-			? activity.map((row) => row.date).reduce((a, b) => (a < b ? a : b))
-			: null;
-		const before = (date: string) =>
-			firstActivity !== null && date < firstActivity;
-		// Today's depot contribution, as net worth counts it (a linked manual
-		// account steps aside for it).
-		const depotToday =
-			computeNetWorth(inputAt(today)).netWorthMinor -
-			withoutDepot(inputAt(today)).netWorthMinor;
 		depot = {
-			startMinor: before(window.startDate) ? 0 : null,
-			endMinor:
-				window.endDate === today
-					? depotToday
-					: before(window.endDate)
-						? 0
-						: null,
+			startMinor: depotValue(start),
+			endMinor: depotValue(end),
 			netDepositsMinor: netBrokerDepositsMinor(
 				activity,
 				window.cashflowFrom,
@@ -771,9 +958,25 @@ export async function growthFacts(
 	return {
 		baseCurrency: base,
 		window,
-		startNetWorthMinor: withoutDepot(startInput).netWorthMinor,
-		endNetWorthMinor: endWithout.netWorthMinor,
+		startNetWorthMinor: start.netWorthMinor - depotValue(start),
+		endNetWorthMinor: end.netWorthMinor - depotValue(end),
 		revaluationMinor,
 		depot,
 	};
+}
+
+// A combined broker valuation supports the total, never an inferred split.
+export function publicHistory(row: NetWorthHistoryPoint) {
+	if (row.coverage === "close")
+		return {
+			cashMinor: null,
+			date: row.date,
+			coverage: row.coverage,
+			netWorthMinor: row.netWorthMinor,
+		};
+	if (row.coverage === "gap")
+		return { date: row.date, coverage: row.coverage, cashMinor: null };
+	if (row.coverage === "combined")
+		return { ...point(row), cashMinor: null, investmentsMinor: null };
+	return row;
 }
