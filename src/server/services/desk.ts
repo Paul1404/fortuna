@@ -17,6 +17,7 @@ import { listObservations } from "./hr-koerner";
 import { dataQuality } from "./insights";
 import { investmentPlan } from "./investment-advice";
 import { currentNetWorthInput } from "./net-worth";
+import { bankSyncInProgress } from "./sync-coalescing";
 
 /**
  * How many uncategorised bookings one auto-filing pass reads. Far above a
@@ -39,6 +40,8 @@ const FILE_LIMIT = 2_000;
  */
 export async function fileCertain(userId: string): Promise<DeskFiled> {
 	const review = await categoryReview(userId, { limit: FILE_LIMIT });
+	if (review.certain.length && (await bankSyncInProgress(userId)))
+		return { count: 0, transactionIds: [], summary: [] };
 	return fileReviewed(userId, review);
 }
 

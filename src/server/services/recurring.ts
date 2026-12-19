@@ -386,37 +386,44 @@ export async function runRecurringDetection(userId: string): Promise<{
 }> {
 	const settings = await getSettings(userId);
 	const from = addMonths(todayIso(), -Math.max(settings.analysisMonths, 14));
-	const rows = await db
-		.select({
-			id: transactions.id,
-			accountId: transactions.accountId,
-			bookingDate: transactions.bookingDate,
-			amountMinor: transactions.amountMinor,
-			currency: transactions.currency,
-			description: transactions.description,
-			merchantName: transactions.merchantName,
-			counterpartyName: transactions.counterpartyName,
-			categoryId: transactions.categoryId,
-			transferGroupId: transactions.transferGroupId,
-			recurringPaymentId: transactions.recurringPaymentId,
-		})
-		.from(transactions)
-		.where(
-			and(
-				eq(transactions.userId, userId),
-				gte(transactions.bookingDate, from),
-				eq(transactions.status, "booked"),
+	return db.transaction(async (tx) => {
+		// Different banks can finish together. Read the bookings and their links
+		// only after the previous detection has committed.
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtextextended(${`fortuna:recurring:${userId}`},0))`,
+		);
+		const rows = await tx
+			.select({
+				id: transactions.id,
+				accountId: transactions.accountId,
+				bookingDate: transactions.bookingDate,
+				amountMinor: transactions.amountMinor,
+				currency: transactions.currency,
+				description: transactions.description,
+				merchantName: transactions.merchantName,
+				counterpartyName: transactions.counterpartyName,
+				categoryId: transactions.categoryId,
+				transferGroupId: transactions.transferGroupId,
+				recurringPaymentId: transactions.recurringPaymentId,
+			})
+			.from(transactions)
+			.where(
+				and(
+					eq(transactions.userId, userId),
+					gte(transactions.bookingDate, from),
+					eq(transactions.status, "booked"),
+				),
+			);
+		const detected = detectRecurring(rows);
+		const linkedTo = new Map(
+			rows.flatMap((row) =>
+				row.recurringPaymentId
+					? [[row.id, row.recurringPaymentId] as const]
+					: [],
 			),
 		);
-	const detected = detectRecurring(rows);
-	const linkedTo = new Map(
-		rows.flatMap((row) =>
-			row.recurringPaymentId ? [[row.id, row.recurringPaymentId] as const] : [],
-		),
-	);
-	let created = 0;
-	let updated = 0;
-	await db.transaction(async (tx) => {
+		let created = 0;
+		let updated = 0;
 		const existing = await tx
 			.select()
 			.from(recurringPayments)
@@ -558,8 +565,8 @@ export async function runRecurringDetection(userId: string): Promise<{
 		}
 		const { refreshRecurringOccurrences } = await import("./transactions");
 		await refreshRecurringOccurrences(userId, tx);
+		return { created, updated, candidates: detected };
 	});
-	return { created, updated, candidates: detected };
 }
 
 /**

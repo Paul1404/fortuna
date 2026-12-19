@@ -78,8 +78,9 @@ export async function createAsset(
 		section?: string | null;
 		notes?: string | null;
 	},
+	database: DbOrTx = db,
 ): Promise<Asset> {
-	return db.transaction(async (tx) => {
+	return database.transaction(async (tx) => {
 		const valuationDate = input.valuationDate ?? todayIso();
 		const [row] = await tx
 			.insert(assets)
@@ -138,9 +139,10 @@ export async function updateAsset(
 			| "currency"
 		>
 	>,
+	tx: DbOrTx = db,
 ): Promise<Asset> {
 	const { id, ...patch } = input;
-	const [row] = await db
+	const [row] = await tx
 		.update(assets)
 		.set(patch)
 		.where(and(eq(assets.id, id), eq(assets.userId, userId)))
@@ -150,8 +152,12 @@ export async function updateAsset(
 	return row;
 }
 
-export async function deleteAsset(userId: string, id: string): Promise<void> {
-	await db
+export async function deleteAsset(
+	userId: string,
+	id: string,
+	tx: DbOrTx = db,
+): Promise<void> {
+	await tx
 		.delete(assets)
 		.where(and(eq(assets.id, id), eq(assets.userId, userId)));
 }

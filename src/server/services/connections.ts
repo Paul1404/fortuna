@@ -46,6 +46,7 @@ export const AUTOMATIC_SYNC_RATE_LIMIT_RETRY_MS =
 type SyncResult = {
 	accountsLinked: number;
 	imported: number;
+	promoted: number;
 	duplicates: number;
 };
 
@@ -243,11 +244,18 @@ export async function syncConnection(
 	id: string,
 	presence: PsuPresence | null = null,
 ): Promise<SyncResult> {
-	return coalesceSync(userId, id, () =>
+	const result = await coalesceSync<SyncResult | null>(userId, id, () =>
 		withBankConnectionLock(userId, id, (fence) =>
 			runConnectionSync(userId, id, fence, presence),
 		),
 	);
+	// A joined automatic check can skip the read after rechecking consent or cooldown.
+	if (!result)
+		throw new ORPCError("CONFLICT", {
+			message:
+				"Kein Abgleich gestartet. Bitte prüfen Sie den aktuellen Verbindungsstatus.",
+		});
+	return result;
 }
 
 async function runConnectionSync(
@@ -361,6 +369,7 @@ export async function syncDueConnections(
 		(connection) =>
 			connection.encryptedSecret &&
 			connection.status !== "disconnected" &&
+			connection.status !== "expired" &&
 			connection.consentExpiresAt &&
 			connection.consentExpiresAt <= now,
 	);
@@ -377,6 +386,7 @@ export async function syncDueConnections(
 					if (
 						!current?.encryptedSecret ||
 						current.status === "disconnected" ||
+						current.status === "expired" ||
 						!current.consentExpiresAt ||
 						current.consentExpiresAt > now
 					)
@@ -452,6 +462,7 @@ export async function syncDueConnections(
 			summary.succeeded += 1;
 			summary.accountsLinked += entry.value.accountsLinked;
 			summary.imported += entry.value.imported;
+			summary.promoted += entry.value.promoted;
 			summary.duplicates += entry.value.duplicates;
 			return summary;
 		},
@@ -462,6 +473,7 @@ export async function syncDueConnections(
 			expired: expiredCount,
 			accountsLinked: 0,
 			imported: 0,
+			promoted: 0,
 			duplicates: 0,
 		},
 	);

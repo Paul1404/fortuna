@@ -912,10 +912,8 @@ export const router = {
 				new Date(),
 				psuPresenceFromHeaders(context.headers),
 			);
-			if (result.imported > 0)
-				await recurringSvc.detectRecurringAfterImport(context.user.id);
 			const filed =
-				result.imported > 0
+				result.imported > 0 || result.promoted > 0
 					? await deskSvc.fileCertainAfterImport(context.user.id)
 					: null;
 			return { ...result, filed };
@@ -926,10 +924,8 @@ export const router = {
 				input.id,
 				psuPresenceFromHeaders(context.headers),
 			);
-			if (result.imported > 0)
-				await recurringSvc.detectRecurringAfterImport(context.user.id);
 			const filed =
-				result.imported > 0
+				result.imported > 0 || result.promoted > 0
 					? await deskSvc.fileCertainAfterImport(context.user.id)
 					: null;
 			return { ...result, filed };

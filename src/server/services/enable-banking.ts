@@ -56,6 +56,7 @@ import {
 } from "@/server/providers/bank/psu-presence";
 import { recordBalance } from "./accounts";
 import { loadEnableBankingCredential } from "./provider-credentials";
+import { detectRecurringAfterImport } from "./recurring";
 import {
 	type BankSyncFence,
 	BankSyncFenceLostError,
@@ -694,7 +695,12 @@ export async function wasRecentlyCompleted(state: string): Promise<boolean> {
 export async function completeEnableBankingConnection(
 	state: string,
 	code: string,
-): Promise<{ imported: number; duplicates: number; accountsLinked: number }> {
+): Promise<{
+	imported: number;
+	promoted: number;
+	duplicates: number;
+	accountsLinked: number;
+}> {
 	const connection = await db.query.bankConnections.findFirst({
 		where: and(
 			eq(bankConnections.provider, "enable-banking"),
@@ -735,7 +741,12 @@ async function completeEnableBankingConnectionLocked(
 	state: string,
 	code: string,
 	fence: BankSyncFence,
-): Promise<{ imported: number; duplicates: number; accountsLinked: number }> {
+): Promise<{
+	imported: number;
+	promoted: number;
+	duplicates: number;
+	accountsLinked: number;
+}> {
 	const pending = connection.encryptedSecret
 		? object(JSON.parse(decryptSecret(connection.encryptedSecret)))
 		: null;
@@ -976,6 +987,7 @@ export async function syncEnableBankingConnection(
 		}
 		let accountsLinked = 0;
 		let imported = 0;
+		let promoted = 0;
 		let duplicates = 0;
 		let expired = 0;
 		for (const uid of stored.accountUids) {
@@ -1136,6 +1148,7 @@ export async function syncEnableBankingConnection(
 				),
 			);
 			imported += result.inserted.length;
+			promoted += result.promoted;
 			duplicates += result.duplicates;
 			stage = "pending_expiry";
 			const expiredHere = await expireUnreportedPending(
@@ -1227,9 +1240,13 @@ export async function syncEnableBankingConnection(
 			if (error instanceof BankSyncFenceLostError) throw error;
 			return { linked: 0 };
 		});
+		// Run once inside the shared bank read, including the first callback.
+		// A joining tab must wait for detection before it can file these bookings.
+		if (imported > 0 || promoted > 0) await detectRecurringAfterImport(userId);
 		return {
 			accountsLinked,
 			imported,
+			promoted,
 			duplicates,
 			expired,
 			funding: funding.linked,

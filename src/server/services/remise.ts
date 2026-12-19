@@ -12,7 +12,7 @@ import {
 	remiseValueMinor,
 } from "@/domain/remise-sync";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
-import { db } from "@/server/db";
+import { type DbOrTx, db } from "@/server/db";
 import {
 	assets,
 	type ExternalConnection,
@@ -256,7 +256,7 @@ export async function completeRemiseConnection(state: string, code: string) {
 			"Remise-Freigabe konnte nicht übernommen werden",
 		),
 	);
-	await db
+	const [activated] = await db
 		.update(externalConnections)
 		.set({
 			providerConnectionId: connection.clientId,
@@ -264,7 +264,15 @@ export async function completeRemiseConnection(state: string, code: string) {
 			encryptedSecret: encryptSecret(JSON.stringify(tokens)),
 			lastError: null,
 		})
-		.where(eq(externalConnections.id, connection.id));
+		.where(
+			and(
+				eq(externalConnections.id, connection.id),
+				eq(externalConnections.providerConnectionId, state),
+				eq(externalConnections.status, "pending"),
+			),
+		)
+		.returning({ id: externalConnections.id });
+	if (!activated) throw new Error("Die Remise-Freigabe ist nicht mehr gültig");
 	return syncRemiseConnection(connection.userId);
 }
 
@@ -284,6 +292,16 @@ export async function failRemiseConnection(state: string, message: string) {
 				inArray(externalConnections.status, ["pending", "error"]),
 			),
 		);
+}
+
+function currentSession(connection: ExternalConnection) {
+	if (!connection.encryptedSecret)
+		throw new Error("Remise ist nicht verbunden");
+	return and(
+		eq(externalConnections.id, connection.id),
+		eq(externalConnections.encryptedSecret, connection.encryptedSecret),
+		inArray(externalConnections.status, ["active", "error"]),
+	);
 }
 
 async function refreshToken(
@@ -306,10 +324,14 @@ async function refreshToken(
 		await jsonResponse(response, "Remise-Zugriff konnte nicht erneuert werden"),
 		current,
 	);
-	await db
+	const encryptedSecret = encryptSecret(JSON.stringify(next));
+	const [saved] = await db
 		.update(externalConnections)
-		.set({ encryptedSecret: encryptSecret(JSON.stringify(next)) })
-		.where(eq(externalConnections.id, connection.id));
+		.set({ encryptedSecret })
+		.where(currentSession(connection))
+		.returning({ id: externalConnections.id });
+	if (!saved) throw new Error("Die Remise-Verbindung hat sich geändert");
+	connection.encryptedSecret = encryptedSecret;
 	return next;
 }
 
@@ -361,8 +383,17 @@ async function loadSnapshot(accessToken: string): Promise<RemiseSnapshot> {
 	}
 }
 
-export async function applySnapshot(userId: string, snapshot: RemiseSnapshot) {
-	const existing = await db.query.assets.findMany({
+export async function applySnapshot(
+	userId: string,
+	snapshot: RemiseSnapshot,
+	tx: DbOrTx = db,
+) {
+	if (
+		new Set(snapshot.items.map((item) => item.slug)).size !==
+		snapshot.items.length
+	)
+		throw new Error("Der Remise-Bestand enthält doppelte Artikel");
+	const existing = await tx.query.assets.findMany({
 		where: eq(assets.userId, userId),
 	});
 	const linked = new Map(
@@ -393,11 +424,15 @@ export async function applySnapshot(userId: string, snapshot: RemiseSnapshot) {
 		const valueMinor = remiseValueMinor(item);
 		if (!active) {
 			if (current?.isActive) {
-				await updateAsset(userId, {
-					id: current.id,
-					isActive: false,
-					disposedAt: date,
-				});
+				await updateAsset(
+					userId,
+					{
+						id: current.id,
+						isActive: false,
+						disposedAt: date,
+					},
+					tx,
+				);
 				deactivated += 1;
 			}
 			continue;
@@ -413,78 +448,98 @@ export async function applySnapshot(userId: string, snapshot: RemiseSnapshot) {
 		const match = matchId ? manual.get(matchId) : undefined;
 		if (match) {
 			if (current?.reference === reference) {
-				await deleteAsset(userId, current.id);
+				await deleteAsset(userId, current.id, tx);
 				deleted.add(current.id);
 				merged += 1;
 			}
 			current = match;
 			manual.delete(match.id);
-			await updateAsset(userId, {
-				id: match.id,
-				syncSource: PROVIDER,
-				externalId: item.slug,
-			});
+			await updateAsset(
+				userId,
+				{
+					id: match.id,
+					syncSource: PROVIDER,
+					externalId: item.slug,
+				},
+				tx,
+			);
 		}
 		if (valueMinor === null) {
 			skipped += 1;
 			if (current && !current.isActive) {
-				await updateAsset(userId, {
-					id: current.id,
-					isActive: true,
-					disposedAt: null,
-				});
+				await updateAsset(
+					userId,
+					{
+						id: current.id,
+						isActive: true,
+						disposedAt: null,
+					},
+					tx,
+				);
 			}
 			continue;
 		}
 		const note = remiseValuationNote(item);
 		if (!current) {
-			await createAsset(userId, {
-				name: item.title,
-				category: "inventory",
-				currency: snapshot.currency,
-				acquisitionCostMinor: remiseAcquisitionCostMinor(item),
-				currentValueMinor: valueMinor,
-				valuationDate: date,
-				valuationSource: "market",
-				reference,
-				syncSource: PROVIDER,
-				externalId: item.slug,
-				section: "Remise",
-				notes: note,
-			});
+			await createAsset(
+				userId,
+				{
+					name: item.title,
+					category: "inventory",
+					currency: snapshot.currency,
+					acquisitionCostMinor: remiseAcquisitionCostMinor(item),
+					currentValueMinor: valueMinor,
+					valuationDate: date,
+					valuationSource: "market",
+					reference,
+					syncSource: PROVIDER,
+					externalId: item.slug,
+					section: "Remise",
+					notes: note,
+				},
+				tx,
+			);
 			created += 1;
 			continue;
 		}
 		const automaticallyManaged = current.reference === reference;
-		await updateAsset(userId, {
-			id: current.id,
-			isActive: true,
-			disposedAt: null,
-			syncSource: PROVIDER,
-			externalId: item.slug,
-			...(automaticallyManaged
-				? {
-						name: item.title,
-						category: "inventory",
-						section: "Remise",
-						notes: note,
-					}
-				: {}),
-			...(current.acquisitionCostMinor === null
-				? { acquisitionCostMinor: remiseAcquisitionCostMinor(item) }
-				: {}),
-		});
+		await updateAsset(
+			userId,
+			{
+				id: current.id,
+				isActive: true,
+				disposedAt: null,
+				syncSource: PROVIDER,
+				externalId: item.slug,
+				...(automaticallyManaged
+					? {
+							name: item.title,
+							category: "inventory",
+							section: "Remise",
+							notes: note,
+						}
+					: {}),
+				...(current.acquisitionCostMinor === null
+					? { acquisitionCostMinor: remiseAcquisitionCostMinor(item) }
+					: {}),
+			},
+			tx,
+		);
 		if (
 			current.currentValueMinor !== valueMinor ||
 			current.valuationDate !== date
 		) {
-			await addValuation(userId, {
-				assetId: current.id,
-				date,
-				valueMinor,
-				source: "market",
-				notes: note,
-			});
+			await addValuation(
+				userId,
+				{
+					assetId: current.id,
+					date,
+					valueMinor,
+					source: "market",
+					notes: note,
+				},
+				tx,
+			);
 		}
 		updated += 1;
 	}
@@ -497,11 +552,15 @@ export async function applySnapshot(userId: string, snapshot: RemiseSnapshot) {
 			!asset.isActive
 		)
 			continue;
-		await updateAsset(userId, {
-			id: asset.id,
-			isActive: false,
-			disposedAt: date,
-		});
+		await updateAsset(
+			userId,
+			{
+				id: asset.id,
+				isActive: false,
+				disposedAt: date,
+			},
+			tx,
+		);
 		deactivated += 1;
 	}
 	return {
@@ -521,18 +580,24 @@ export async function syncRemiseConnection(userId: string) {
 			eq(externalConnections.provider, PROVIDER),
 		),
 	});
-	if (!connection) throw new Error("Remise ist nicht verbunden");
+	if (
+		!connection?.encryptedSecret ||
+		(connection.status !== "active" && connection.status !== "error")
+	)
+		throw new Error("Remise ist nicht verbunden");
 	try {
 		const token = await activeToken(connection);
-		const result = await applySnapshot(
-			userId,
-			await loadSnapshot(token.accessToken),
-		);
-		await db
-			.update(externalConnections)
-			.set({ status: "active", lastSyncAt: new Date(), lastError: null })
-			.where(eq(externalConnections.id, connection.id));
-		return result;
+		const snapshot = await loadSnapshot(token.accessToken);
+		// Claim the same session and commit the entire inventory with its sync status.
+		return await db.transaction(async (tx) => {
+			const [current] = await tx
+				.update(externalConnections)
+				.set({ status: "active", lastSyncAt: new Date(), lastError: null })
+				.where(currentSession(connection))
+				.returning({ id: externalConnections.id });
+			if (!current) throw new Error("Die Remise-Verbindung hat sich geändert");
+			return applySnapshot(userId, snapshot, tx);
+		});
 	} catch (error) {
 		// Never persist the provider's own message; it can hold a response body.
 		const message = safeProviderMessage(
@@ -542,7 +607,7 @@ export async function syncRemiseConnection(userId: string) {
 		await db
 			.update(externalConnections)
 			.set({ status: "error", lastError: message.slice(0, 200) })
-			.where(eq(externalConnections.id, connection.id));
+			.where(currentSession(connection));
 		logger.warn("Remise sync failed", {
 			event: "remise.sync_failed",
 			errorClass: providerErrorClass(error),

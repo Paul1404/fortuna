@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CommandPalette } from "@/components/command-palette";
 import { Sidebar } from "@/components/sidebar";
+import { useFilingNotice } from "@/lib/filing-notice";
 import { FormatProvider } from "@/lib/format";
 import { useInvalidateAll } from "@/lib/forms";
 import { orpc } from "@/lib/orpc";
@@ -52,35 +53,12 @@ function AppLayout() {
 			onSuccess: () => invalidate(),
 		}),
 	);
-	const unfileAfterSync = useMutation(
-		orpc.desk.unfile.mutationOptions({
-			onSuccess: async (result) => {
-				await invalidate();
-				toast.success(
-					result.cleared === 1
-						? "1 Buchung ist wieder offen"
-						: `${result.cleared} Buchungen sind wieder offen`,
-				);
-			},
-			onError: () => toast.error("Rückgängig ging nicht"),
-		}),
-	);
+	const notifyFiled = useFilingNotice();
 	const { mutateAsync: file } = useMutation(
 		orpc.desk.fileAutomatically.mutationOptions({
 			onSuccess: async (transactionIds) => {
 				if (!transactionIds.length) return;
-				toast(
-					transactionIds.length === 1
-						? "Hr. Körner hat 1 Buchung abgelegt"
-						: `Hr. Körner hat ${transactionIds.length} Buchungen abgelegt`,
-					{
-						duration: 30_000,
-						action: {
-							label: "Rückgängig",
-							onClick: () => unfileAfterSync.mutate({ transactionIds }),
-						},
-					},
-				);
+				notifyFiled(transactionIds);
 				await invalidate();
 			},
 		}),
@@ -130,26 +108,13 @@ function AppLayout() {
 		orpc.connections.syncDue.mutationOptions({
 			onSuccess: async (result) => {
 				if (result.attempted > 0 || result.expired > 0) await invalidate();
-				if (result.imported > 0 || result.accountsLinked > 0)
+				if (
+					result.imported > 0 ||
+					result.promoted > 0 ||
+					result.accountsLinked > 0
+				)
 					koernerPostSyncReview.mutate(undefined);
-				// Hr. Körner filed what repeats the owner's own decisions straight
-				// after the import; say so once, with the undo beside it.
-				const filed = result.filed;
-				if (filed && filed.count > 0)
-					toast(
-						filed.count === 1
-							? "Hr. Körner hat 1 Buchung abgelegt"
-							: `Hr. Körner hat ${filed.count} Buchungen abgelegt`,
-						{
-							action: {
-								label: "Rückgängig",
-								onClick: () =>
-									unfileAfterSync.mutate({
-										transactionIds: filed.transactionIds,
-									}),
-							},
-						},
-					);
+				notifyFiled(result.filed?.transactionIds);
 				if (result.expired > 0) toast.error("Eine Bankfreigabe ist abgelaufen");
 				else if (result.failed > 0)
 					toast.error("Automatischer Bankabgleich fehlgeschlagen");

@@ -834,6 +834,15 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   to the oldest such row. Every bank sync, including the callback's first
   read, goes through `coalesceSync`, the cross-process PostgreSQL lock and the
   transaction-level fence.
+- Bank sync counts pending-to-booked promotions separately from inserts.
+  Run recurring detection inside the coalesced read after PayPal matching,
+  including the first callback. Filing checks the same PostgreSQL advisory
+  lock key after selecting candidates. Keep the key in `bankSyncInProgress`
+  aligned with `withBankConnectionLock`. The callback redirects before the
+  authenticated layout files bookings so the owner can undo them.
+- Remise and Kataster reuse the connection row on reconnect. Guard late
+  writes by the session ciphertext or pending OAuth state, never by ID alone.
+  Commit Remise asset changes and the successful sync status together.
 - Recurring and contract forecast entries pass `typicalDay` and their real
   interval, or a date clamped to a short month becomes the anchor.
 - A liability with `linked_account_id` has a stale `current_balance_minor`;

@@ -362,7 +362,12 @@ d("balance sheet against PostgreSQL", () => {
 			currency: "EUR",
 			currentValueMinor: 550_000,
 		});
-		await applySnapshot(userId, snapshot(6_600));
+		await db.transaction((tx) => applySnapshot(userId, snapshot(6_600), tx));
+		const duplicate = snapshot(7_000);
+		duplicate.items.push({ ...duplicate.items[0], valuation: 8_000 });
+		await expect(applySnapshot(userId, duplicate)).rejects.toThrow(
+			"doppelte Artikel",
+		);
 		const rows = await listAssets(userId);
 		const linked = rows.filter(
 			(row) => row.externalId === "2026-09-rolex-116034",
