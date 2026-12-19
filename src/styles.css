@@ -213,6 +213,9 @@
   }
   /* A finger needs a larger box than the browser's 13 px default. */
   @media (pointer: coarse) {
+    label:has(> input:is([type="checkbox"], [type="radio"])) {
+      min-block-size: 2.75rem;
+    }
     input[type="checkbox"],
     input[type="radio"] {
       inline-size: 1.25rem;
@@ -279,10 +282,12 @@
   overflow-wrap: anywhere;
 }
 
-/* Safari reserves room for a localized date plus its picker button. Letting
-   date controls shrink like text inputs cuts off the year or calendar icon. */
+/* iOS can size a native date field from its content plus padding. Keep the
+   picker inside the field and let the layout reserve room for the year. */
 input[type="date"] {
-  min-inline-size: 10.5rem;
+  box-sizing: border-box;
+  min-inline-size: min(100%, 10.5rem);
+  max-inline-size: 100%;
 }
 input[type="date"]::-webkit-date-and-time-value {
   min-height: 1.25rem;

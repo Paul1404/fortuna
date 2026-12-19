@@ -357,7 +357,7 @@ export function ConnectionsPanel({
 						}
 					/>
 				) : (
-					<Table>
+					<Table stacked>
 						<TableHeader>
 							<TableRow>
 								<TableHead>Institut</TableHead>
@@ -376,7 +376,10 @@ export function ConnectionsPanel({
 						<TableBody>
 							{connections.map((c) => (
 								<TableRow key={c.id}>
-									<TableCell className="text-text">
+									<TableCell
+										label="Institut"
+										className="text-text wrap-anywhere"
+									>
 										{c.institutionName}
 										{c.lastError ? (
 											<span className="block text-[11px] text-negative">
@@ -407,10 +410,10 @@ export function ConnectionsPanel({
 											</span>
 										) : null}
 									</TableCell>
-									<TableCell className="text-text-secondary">
+									<TableCell label="Anbieter" className="text-text-secondary">
 										{BANK_PROVIDER_LABELS[c.provider] ?? c.provider}
 									</TableCell>
-									<TableCell>
+									<TableCell label="Status">
 										<Badge
 											variant={
 												c.status === "active"
@@ -429,74 +432,84 @@ export function ConnectionsPanel({
 											}[c.status] ?? c.status}
 										</Badge>
 									</TableCell>
-									<TableCell className="hidden font-mono text-xs text-text-muted md:table-cell">
+									<TableCell
+										label="Letzter Abgleich"
+										className="font-mono text-xs text-text-muted sm:max-md:hidden"
+									>
 										{c.lastSyncAt ? f.dateTime(c.lastSyncAt) : "nie"}
 									</TableCell>
-									<TableCell className="hidden font-mono text-xs text-text-muted md:table-cell">
+									<TableCell
+										label="Zustimmung bis"
+										className="font-mono text-xs text-text-muted sm:max-md:hidden"
+									>
 										{c.consentExpiresAt ? f.dateTime(c.consentExpiresAt) : "—"}
 									</TableCell>
-									<TableCell className="text-right">{c.accountCount}</TableCell>
+									<TableCell label="Konten" className="text-right">
+										{c.accountCount}
+									</TableCell>
 									<TableCell className="text-right">
-										{c.canSync &&
-										!(
-											c.status === "active" &&
-											c.lastSyncAt &&
-											c.accountCount === 0
-										) ? (
-											<Button
-												variant="ghost"
-												size="sm"
-												onClick={() => sync.mutate({ id: c.id })}
-												disabled={
-													sync.isPending ||
-													Boolean(
-														c.automaticRetryAt && c.automaticRetryAt > now,
-													)
-												}
-											>
-												<RefreshCw /> Abgleichen
-											</Button>
-										) : null}
-										{c.status !== "disconnected" ? (
+										<div className="flex flex-wrap justify-end gap-1">
+											{c.canSync &&
+											!(
+												c.status === "active" &&
+												c.lastSyncAt &&
+												c.accountCount === 0
+											) ? (
+												<Button
+													variant="ghost"
+													size="sm"
+													onClick={() => sync.mutate({ id: c.id })}
+													disabled={
+														sync.isPending ||
+														Boolean(
+															c.automaticRetryAt && c.automaticRetryAt > now,
+														)
+													}
+												>
+													<RefreshCw /> Abgleichen
+												</Button>
+											) : null}
+											{c.status !== "disconnected" ? (
+												<Button
+													variant="ghost"
+													size="sm"
+													className="text-text-muted"
+													disabled={disconnect.isPending}
+													onClick={() => {
+														if (
+															confirm(
+																c.accountCount
+																	? "Verbindung trennen? Konten und Transaktionen bleiben erhalten; das Anbieter-Token wird gelöscht."
+																	: "Verbindung trennen? Sie hat keine Konten angelegt und wird deshalb ganz entfernt.",
+															)
+														)
+															disconnect.mutate({ id: c.id });
+													}}
+												>
+													Trennen
+												</Button>
+											) : null}
 											<Button
 												variant="ghost"
 												size="sm"
 												className="text-text-muted"
-												disabled={disconnect.isPending}
+												disabled={removeConnection.isPending}
 												onClick={() => {
 													if (
 														confirm(
 															c.accountCount
-																? "Verbindung trennen? Konten und Transaktionen bleiben erhalten; das Anbieter-Token wird gelöscht."
-																: "Verbindung trennen? Sie hat keine Konten angelegt und wird deshalb ganz entfernt.",
+																? `Verbindung entfernen? ${c.accountCount} ${
+																		c.accountCount === 1 ? "Konto" : "Konten"
+																	} und alle Transaktionen bleiben erhalten, verlieren aber die Anbieterverknüpfung und werden nicht mehr abgeglichen.`
+																: "Verbindung entfernen? Sie verschwindet aus der Liste.",
 														)
 													)
-														disconnect.mutate({ id: c.id });
+														removeConnection.mutate({ id: c.id });
 												}}
 											>
-												Trennen
+												<Trash2 /> Entfernen
 											</Button>
-										) : null}
-										<Button
-											variant="ghost"
-											size="sm"
-											className="text-text-muted"
-											disabled={removeConnection.isPending}
-											onClick={() => {
-												if (
-													confirm(
-														c.accountCount
-															? `Verbindung entfernen? ${c.accountCount} ${
-																	c.accountCount === 1 ? "Konto" : "Konten"
-																} und alle Transaktionen bleiben erhalten, verlieren aber die Anbieterverknüpfung und werden nicht mehr abgeglichen.`
-															: "Verbindung entfernen? Sie verschwindet aus der Liste.",
-													)
-												)
-													removeConnection.mutate({ id: c.id });
-											}}
-										>
-											<Trash2 /> Entfernen
-										</Button>
+										</div>
 									</TableCell>
 								</TableRow>
 							))}

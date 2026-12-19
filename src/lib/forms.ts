@@ -1,17 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
-import { minorToDecimalString, parseDecimalToMinor } from "@/domain/money";
+import { parseDecimalToMinor } from "@/domain/money";
 
 export function parseAmountInput(value: string): number | null {
 	return parseDecimalToMinor(value);
 }
 
-export function toAmountInput(minor: number | null | undefined): string {
-	return minor === null || minor === undefined
-		? ""
-		: minorToDecimalString(minor);
-}
+export { amountInputText as toAmountInput } from "@/domain/settlement";
 
 export function errorMessage(err: unknown): string {
 	if (

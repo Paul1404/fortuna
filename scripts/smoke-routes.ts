@@ -11,7 +11,7 @@
  * Usage: `bun run smoke` with the dev server running (`bun run dev`).
  * Credentials come from OWNER_EMAIL and OWNER_PASSWORD in .env.
  */
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 
 const BASE = process.argv[2] ?? "http://localhost:3000";
 
@@ -56,6 +56,46 @@ function isIgnorable(text: string): boolean {
 		text.includes("[vite] connected") ||
 		text.includes("favicon")
 	);
+}
+
+// A native field can cross a card's padding without widening the document.
+async function checkPhoneLayout(page: Page, route: string, failures: string[]) {
+	const issues = await page.evaluate(() => {
+		const problems = new Set<string>();
+		const root = document.documentElement;
+		if (root.scrollWidth > root.clientWidth)
+			problems.add("page scrolls sideways");
+		for (const element of document.querySelectorAll<HTMLElement>(
+			'input, textarea, select, [data-slot="button"], table[data-stacked]',
+		)) {
+			const rect = element.getBoundingClientRect();
+			if (!rect.width || element.closest("table:not([data-stacked])")) continue;
+			const container = element.closest('.surface, [role="dialog"]');
+			if (!container) continue;
+			const bounds = container.getBoundingClientRect();
+			const name = element.id || element.tagName;
+			if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)
+				problems.add(`${name} outside container`);
+			if (element.matches("input[type=date]")) {
+				const field = element.parentElement?.getBoundingClientRect();
+				if (
+					field &&
+					(rect.left < field.left - 1 ||
+						rect.right > field.right + 1 ||
+						rect.width <
+							10.5 * Number.parseFloat(getComputedStyle(root).fontSize))
+				)
+					problems.add(`${name} date field does not fit`);
+			}
+			if (
+				element.matches("table[data-stacked]") &&
+				element.scrollWidth > element.clientWidth + 1
+			)
+				problems.add("stacked table overflows");
+		}
+		return [...problems];
+	});
+	for (const issue of issues) failures.push(`${route} ${issue}`);
 }
 
 async function main() {
@@ -112,6 +152,16 @@ async function main() {
 	for (const target of ROUTES) {
 		route = `${target} @390`;
 		await page.goto(`${BASE}${target}`, { waitUntil: "networkidle" });
+		await checkPhoneLayout(page, route, failures);
+		await page.setViewportSize({ width: 320, height: 740 });
+		await checkPhoneLayout(page, `${target} @320`, failures);
+		if (target === "/transactions") {
+			await page.getByRole("button", { name: /^Filter(,|$)/ }).click();
+			await page.locator("#tx-to").waitFor();
+			await checkPhoneLayout(page, "Filter @320", failures);
+			await page.keyboard.press("Escape");
+		}
+		await page.setViewportSize({ width: 390, height: 844 });
 		const overflow = await page.evaluate(() => {
 			const root = document.documentElement;
 			if (root.scrollWidth <= root.clientWidth) return null;

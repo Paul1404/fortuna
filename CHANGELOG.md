@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.65.9 - 2026-12-19
+
+- Auf schmalen Bildschirmen bleiben Datumsfelder im Formular. Bankverbindungen zeigen Institut, Status und Aktionen untereinander. Vorgefüllte Geldbeträge verwenden ein Dezimalkomma.
+
 ## 0.65.8 - 2026-12-19
 
 - Die Startseite heißt jetzt im Menü, in der Suche und im Browser-Tab „Dashboard“. Der Assistent heißt weiterhin Hr. Körner.

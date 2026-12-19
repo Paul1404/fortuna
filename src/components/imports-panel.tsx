@@ -303,7 +303,7 @@ export function ImportsPanel() {
 								key={kind}
 								variant="outline"
 								asChild
-								className="justify-start"
+								className="h-auto min-h-8 min-w-0 justify-start py-2 text-left whitespace-normal wrap-anywhere"
 							>
 								<a href={`/api/export/${kind}`} download>
 									<Download /> {label}
