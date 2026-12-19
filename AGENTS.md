@@ -721,7 +721,8 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - Order dialog on a phone: collapsed disclosure sections are a reading aid
   only; confirm requires every section opened and the end read, then the
   warning checkbox and `confirm()` as before.
-- `bun run smoke` also fails a route that scrolls sideways at 390 px.
+- `bun run smoke` checks page overflow, control containment and stacked
+  tables at 320 and 390 px, including the transaction filter at 320 px.
   better-auth rate-limits repeated logins (HTTP 429): browser scripts log in
   once and reuse the cookies.
 

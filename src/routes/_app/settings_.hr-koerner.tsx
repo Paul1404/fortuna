@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Input, NativeSelect } from "@/components/ui/input";
+import { AmountInput, Input, NativeSelect } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { BUCKET_LABELS, BUCKETS } from "@/domain/capital-advice";
 import { estimateGoalDelayDays } from "@/domain/hr-koerner";
@@ -176,10 +176,9 @@ function GoalsCard({
 							/>
 						</Field>
 						<Field label="Zielbetrag" htmlFor="k-target">
-							<Input
+							<AmountInput
 								id="k-target"
 								name="target"
-								inputMode="decimal"
 								defaultValue={profileAmount(profile.targetNetWorthMinor)}
 							/>
 						</Field>
@@ -200,10 +199,9 @@ function GoalsCard({
 									: `Eine Ausgabe von ${f.money(180_000, profile.currency)} verschiebt das Ziel grob um ${exampleDelay} Tage.`
 							}
 						>
-							<Input
+							<AmountInput
 								id="k-savings"
 								name="savings"
-								inputMode="decimal"
 								defaultValue={profileAmount(profile.monthlySavingsTargetMinor)}
 							/>
 						</Field>
@@ -223,10 +221,9 @@ function GoalsCard({
 							htmlFor="k-reserve"
 							hint="Es gilt der größere Betrag: Monatsausgaben oder Mindestreserve."
 						>
-							<Input
+							<AmountInput
 								id="k-reserve"
 								name="reserve"
-								inputMode="decimal"
 								defaultValue={profileAmount(profile.minimumCashReserveMinor)}
 								placeholder="z. B. 10000"
 							/>
@@ -322,10 +319,9 @@ function AlertsCard({ profile }: { profile: Profile }) {
 				>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<Field label="Schwelle für größere Ausgaben" htmlFor="k-purchase">
-							<Input
+							<AmountInput
 								id="k-purchase"
 								name="purchase"
-								inputMode="decimal"
 								defaultValue={
 									profile.currency === f.baseCurrency
 										? toAmountInput(profile.largePurchaseThresholdMinor)

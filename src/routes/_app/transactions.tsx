@@ -18,7 +18,7 @@ import { TransactionReceivable } from "@/components/transaction-receivable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -861,7 +861,7 @@ function FilterSheet({
 								);
 							})}
 						</div>
-						<div className="grid grid-cols-2 gap-2">
+						<div className="grid gap-2 min-[400px]:grid-cols-2">
 							<Field label="Von" htmlFor="tx-from">
 								<Input
 									id="tx-from"
@@ -898,7 +898,7 @@ function FilterSheet({
 									aria-pressed={draft.direction === value}
 									onClick={() => edit({ direction: value })}
 									className={cn(
-										"min-h-10 rounded-[6px] text-sm sm:min-h-7 sm:text-xs",
+										"pointer-coarse:min-h-11 rounded-[6px] min-h-10 text-sm sm:min-h-7 sm:text-xs",
 										draft.direction === value
 											? "bg-brand text-text-inverse"
 											: "text-text-secondary hover:bg-surface-sunken",
@@ -933,7 +933,7 @@ function FilterSheet({
 						/>
 						Umbuchungen ausblenden
 					</label>
-					<div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+					<DialogFooter className="justify-between">
 						<Button
 							type="button"
 							variant="ghost"
@@ -945,7 +945,7 @@ function FilterSheet({
 						<Button type="submit" className="max-sm:h-11 max-sm:flex-1">
 							Anzeigen
 						</Button>
-					</div>
+					</DialogFooter>
 				</form>
 			</DialogContent>
 		</Dialog>

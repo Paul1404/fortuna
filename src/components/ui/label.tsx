@@ -28,7 +28,7 @@ function Field({
 	className?: string;
 }) {
 	return (
-		<div className={cn("space-y-1.5", className)}>
+		<div className={cn("min-w-0 space-y-1.5 wrap-anywhere", className)}>
 			<Label htmlFor={htmlFor}>{label}</Label>
 			{children}
 			{error ? (

@@ -363,7 +363,7 @@ function FixedCostsPage() {
 			<div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
 				<button
 					type="button"
-					className="text-brand hover:underline"
+					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 					onClick={() =>
 						setEdit({ kind: "mission", row: null, candidate: null })
 					}
@@ -374,7 +374,7 @@ function FixedCostsPage() {
 				<a
 					href="/api/export/optimizations"
 					download
-					className="text-brand hover:underline"
+					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 				>
 					Sparmissionen als CSV
 				</a>
@@ -730,7 +730,7 @@ function UnlinkedHint({ payment }: { payment: RecurringRow }) {
 					to="/transactions"
 					search={{ categoryId: payment.categoryId }}
 					onClick={(event) => event.stopPropagation()}
-					className="text-brand hover:underline"
+					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 				>
 					{unlinked.categoryBookings} in der Kategorie ansehen
 				</Link>
@@ -838,7 +838,7 @@ function ItemDialog({
 									<Link
 										to="/transactions"
 										search={{ recurringPaymentId: payment.id }}
-										className="text-brand hover:underline"
+										className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 									>
 										{payment.occurrenceCount}×
 									</Link>
@@ -1055,7 +1055,7 @@ function ItemDialog({
 									{other.title} · {missionStatus(other, f).label}{" "}
 									<button
 										type="button"
-										className="text-brand hover:underline"
+										className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 										onClick={() =>
 											onEdit({ kind: "mission", row: other, candidate: null })
 										}

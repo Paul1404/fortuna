@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseAmountInput, toAmountInput } from "@/lib/forms";
 
 function filesBelow(directory: string): string[] {
 	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -14,6 +15,14 @@ function filesBelow(directory: string): string[] {
 }
 
 describe("sichtbare Inhalte", () => {
+	it("behält Centbeträge beim erneuten Speichern deutscher Formularwerte", () => {
+		for (const minor of [-1234567, 0, 5, 1234567]) {
+			const value = toAmountInput(minor);
+			expect(value).toMatch(/^-?\d+,\d{2}$/);
+			expect(parseAmountInput(value)).toBe(minor);
+		}
+		expect(toAmountInput(null)).toBe("");
+	});
 	it("schneidet Texte in Routen und gemeinsamen Komponenten nicht absichtlich ab", () => {
 		const files = [
 			...filesBelow(join(process.cwd(), "src/routes")),
@@ -31,9 +40,9 @@ describe("sichtbare Inhalte", () => {
 			"utf8",
 		);
 		const styles = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-		expect(input).toContain('type === "date" && "min-w-[10.5rem]');
+		expect(input).toContain("max-w-full box-border");
 		expect(styles).toContain('input[type="date"]');
-		expect(styles).toContain("min-inline-size: 10.5rem");
+		expect(styles).toContain("min-inline-size: min(100%, 10.5rem)");
 	});
 
 	it("uses phone-sized controls and a bottom sheet dialog", () => {

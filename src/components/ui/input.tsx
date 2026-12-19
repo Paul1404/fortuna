@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * pointer is a finger, 32 px under a mouse.
  */
 export const inputClassName =
-	"h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-2.5 py-1 text-base text-text transition-colors outline-none placeholder:text-text-muted sm:h-8 sm:text-sm sm:pointer-coarse:h-11 focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus/40 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-negative dark:bg-surface-sunken";
+	"h-11 w-full min-w-0 max-w-full box-border rounded-control border border-border-strong bg-surface px-2.5 py-1 text-base text-text transition-colors outline-none placeholder:text-text-muted sm:h-8 sm:text-sm sm:pointer-coarse:h-11 focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus/40 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-negative dark:bg-surface-sunken";
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
 	return (
@@ -17,7 +17,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
 			className={cn(
 				inputClassName,
 				type === "number" && "amount",
-				type === "date" && "min-w-[10.5rem] leading-normal",
+				type === "date" && "leading-normal",
 				className,
 			)}
 			{...props}

@@ -31,7 +31,7 @@ function Table({
 						"max-sm:[&_tbody]:block max-sm:[&_tbody]:space-y-2",
 						"max-sm:[&_tfoot]:block",
 						"max-sm:[&_tr]:block max-sm:[&_tr]:rounded-md max-sm:[&_tr]:border max-sm:[&_tr]:border-border max-sm:[&_tr]:p-3",
-						"max-sm:[&_td]:flex max-sm:[&_td]:items-baseline max-sm:[&_td]:justify-between max-sm:[&_td]:gap-3",
+						"max-sm:[&_td]:flex max-sm:[&_td]:flex-wrap max-sm:[&_td]:items-baseline max-sm:[&_td]:justify-between max-sm:[&_td]:gap-3",
 						"max-sm:[&_td]:px-0 max-sm:[&_td]:py-1 max-sm:[&_td]:text-left",
 					],
 					className,
@@ -134,7 +134,7 @@ function TableCell({
 			    value sit at opposite ends of the card line. An ordinary table
 			    keeps its own alignment; right-aligning it centred names on a
 			    phone. */}
-			<span className="contents max-sm:in-data-[stacked=true]:block max-sm:in-data-[stacked=true]:min-w-0 max-sm:in-data-[stacked=true]:text-right">
+			<span className="contents max-sm:in-data-[stacked=true]:block max-sm:in-data-[stacked=true]:ml-auto max-sm:in-data-[stacked=true]:max-w-full max-sm:in-data-[stacked=true]:wrap-anywhere max-sm:in-data-[stacked=true]:text-right">
 				{children}
 			</span>
 		</td>

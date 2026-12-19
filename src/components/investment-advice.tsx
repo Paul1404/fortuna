@@ -202,9 +202,7 @@ function InvestBody({
 								variant="outline"
 								onClick={() => {
 									void navigator.clipboard
-										.writeText(
-											toAmountInput(plan.transferMinor).replace(".", ","),
-										)
+										.writeText(toAmountInput(plan.transferMinor))
 										.then(() => toast.success("Betrag kopiert"))
 										.catch(reportError);
 								}}
@@ -291,7 +289,7 @@ function InvestBody({
 									imported: undefined,
 									remise: undefined,
 								}}
-								className="text-brand hover:underline"
+								className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 							>
 								unter Verbindungen freischalten
 							</Link>
@@ -363,7 +361,7 @@ function SplitLine({
 				Zielaufteilung: {describeSplit(targets) || "—"}{" "}
 				<button
 					type="button"
-					className="text-brand hover:underline"
+					className="inline-flex items-center text-brand hover:underline pointer-coarse:min-h-11"
 					onClick={() => {
 						setValues(
 							Object.fromEntries(
