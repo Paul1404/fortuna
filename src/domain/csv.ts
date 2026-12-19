@@ -1,5 +1,6 @@
 import { isIsoDate } from "./dates";
 import { parseDecimalToMinor } from "./money";
+import { transactionReference } from "./normalize";
 
 // CSV parsing and column mapping for bank exports. The parser is RFC 4180
 // tolerant (quotes, embedded newlines, ; or , or tab separators) and the
@@ -148,17 +149,18 @@ export function guessMapping(
 export function guessDateFormat(
 	samples: readonly string[],
 ): ColumnMapping["dateFormat"] {
+	let fallback: ColumnMapping["dateFormat"] | undefined;
 	for (const s of samples) {
 		const v = s.trim();
 		if (/^\d{4}-\d{2}-\d{2}/.test(v)) return "iso";
-		const m = v.match(/^(\d{1,2})[./](\d{1,2})[./](\d{2,4})$/);
+		const m = v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
 		if (m) {
 			if (Number(m[1]) > 12) return "dmy";
 			if (Number(m[2]) > 12) return "mdy";
-			return v.includes(".") ? "dmy" : "mdy";
+			fallback ??= v.includes(".") ? "dmy" : "mdy";
 		}
 	}
-	return "iso";
+	return fallback ?? "iso";
 }
 
 export function parseDate(
@@ -239,6 +241,7 @@ export function mapRows(
 			});
 			continue;
 		}
+
 		out.push({
 			bookingDate,
 			valueDate:
@@ -254,7 +257,7 @@ export function mapRows(
 			counterpartyIban: cell(mapping.counterpartyIban)
 				? cell(mapping.counterpartyIban).replace(/\s/g, "").toUpperCase()
 				: null,
-			externalId: cell(mapping.externalId) || null,
+			externalId: transactionReference(cell(mapping.externalId)),
 		});
 	}
 	return { rows: out, errors };

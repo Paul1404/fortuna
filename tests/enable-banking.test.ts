@@ -106,3 +106,24 @@ it("keeps the original identity when detail fields enrich a row without a refere
 	expect(enriched[0].externalId).toBe(plain[0].externalId);
 	expect(enriched[0].bankDetails).toEqual({ note: "Buchhandlung" });
 });
+
+it("falls back to the transaction ID and named creditor when SEPA fields are empty", () => {
+	const payment = {
+		entry_reference: "NOTPROVIDED",
+		booking_date: "2026-11-24",
+		transaction_amount: { amount: "17.00", currency: "EUR" },
+		credit_debit_indicator: "DBIT",
+		status: "BOOK",
+		ultimate_creditor: { name: "  " },
+		creditor: { name: "Hofladen" },
+	};
+	const mapped = mapTransactions(
+		[
+			{ ...payment, transaction_id: "one" },
+			{ ...payment, transaction_id: "two", booking_date: "2026-11-25" },
+		],
+		"account",
+	);
+	expect(mapped[0].externalId).not.toBe(mapped[1].externalId);
+	expect(mapped[0].counterpartyName).toBe("Hofladen");
+});

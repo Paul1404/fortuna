@@ -26,12 +26,18 @@ describe("Enable Banking API client", () => {
 				transaction_amount: { amount: "999" },
 				status: "BOOK",
 				entry_reference: "changed",
+				remittance_information: [" "],
+				creditor: { name: "" },
+				reference_number: "  ",
 			}),
 		);
 		const rows = [
 			{
 				transaction_id: "temporary/id",
 				entry_reference: "stable",
+				remittance_information: ["Rechnung 37"],
+				creditor: { name: "Buchhandlung" },
+				reference_number: "RF123",
 				status: "PDNG",
 				transaction_amount: { amount: "10" },
 			},
