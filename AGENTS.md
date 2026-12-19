@@ -68,6 +68,9 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   and free cash are never tasks. `investmentOpportunity` keeps "Anlegen"
   available quietly beside liquidity, including broker-only cash. The liquidity
   structure uses `currentNetWorthInput`, so it adds up to total assets.
+  Show broker cash separately under Sofort. Only priced holdings up to the
+  reported portfolio value enter Börsenhandel. A positive unallocated
+  remainder has unknown liquidity. Settlement applies to new sale proceeds.
   Nothing moves money without the owner's confirmation. "Erledigt" on a transfer
   lives only in the browser (`fortuna-desk-done-v1`, 3 days). `NetWorthHero` is
   rendered by the desk only. The chat exists once, in

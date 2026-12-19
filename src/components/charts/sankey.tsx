@@ -35,6 +35,18 @@ export function wrapSankeyLabel(value: string, maxLength = 32): string[] {
 	return lines;
 }
 
+export const ribbon = (
+	x0: number,
+	a0: number,
+	a1: number,
+	x1: number,
+	b0: number,
+	b1: number,
+) => {
+	const c = (x1 - x0) / 2;
+	return `M${x0},${a0} C${x0 + c},${a0} ${x1 - c},${b0} ${x1},${b0} L${x1},${b1} C${x1 - c},${b1} ${x0 + c},${a1} ${x0},${a1} Z`;
+};
+
 type Node = {
 	key: string;
 	label: string;
@@ -163,17 +175,6 @@ export function Sankey({
 	const groupNodes = center(middle);
 	const rightNodes = center(right);
 
-	const ribbon = (
-		x0: number,
-		a0: number,
-		a1: number,
-		x1: number,
-		b0: number,
-		b1: number,
-	) => {
-		const c = (x1 - x0) / 2;
-		return `M${x0},${a0} C${x0 + c},${a0} ${x1 - c},${b0} ${x1},${b0} L${x1},${b1} C${x1 - c},${b1} ${x0 + c},${a1} ${x0},${a1} Z`;
-	};
 	const ribbons: { d: string; color: string; key: string }[] = [];
 	const groupCursor = new Map(groupNodes.map((g) => [g.key, g.y0]));
 	for (const leaf of leafNodes) {

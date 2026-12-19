@@ -24,7 +24,13 @@ import { computeNetWorth, type NetWorthInput } from "./net-worth";
 // Liquidity structure
 // ---------------------------------------------------------------------------
 
-const TIER_ORDER: LiquidityTier[] = ["now", "days", "locked", "sellable"];
+const TIER_ORDER: LiquidityTier[] = [
+	"now",
+	"exchange",
+	"otherDepot",
+	"locked",
+	"sellable",
+];
 
 export type LiquidityContract = ContractLifecycleInput & {
 	id: string;
@@ -56,7 +62,7 @@ function germanDate(iso: string): string {
  *   in credit. Credit-card debt is not netted here: it is a liability, and
  *   netting it would make the tiers stop adding up to total assets. The card
  *   bill is still a claim on this money, which is why the desk says so.
- * - `days`: broker cash and listed securities, sellable within about T+2.
+ * - Separate broker cash, priced securities and any unallocated depot value.
  * - `locked`: investment accounts that are not a broker depot (a private
  *   equity fund, an insurance surrender value) and receivables. A locked
  *   account is available from its linked contract's end date; a receivable
@@ -154,20 +160,34 @@ export function liquidityStructure(input: LiquidityInput): LiquidityStructure {
 		const href = `/depots/${depot.accountId}`;
 		push({
 			id: `depot-cash:${depot.accountId}`,
-			name: `${depot.provider} · Guthaben`,
-			tier: "days",
+			name: `${depot.provider} Guthaben`,
+			tier: "now",
 			valueMinor: depot.cashMinor,
 			availableFrom: null,
-			note: "Guthaben beim Broker, per Auszahlung in wenigen Tagen da",
+			note: "Verfügbares Guthaben erreicht das Referenzkonto per Echtzeitüberweisung in Sekunden.",
+			href,
+		});
+		// Cap priced holdings at the reported portfolio in case valuations differ.
+		const remainder = Math.max(
+			0,
+			Math.min(depot.unallocatedMinor, depot.investmentsMinor),
+		);
+		push({
+			id: `depot:${depot.accountId}`,
+			name: `${depot.provider} Wertpapiere`,
+			tier: "exchange",
+			valueMinor: depot.investmentsMinor - remainder,
+			availableFrom: null,
+			note: "Verkauf während der Handelszeiten bei passender Nachfrage. Nach Ausführung ist der Erlös meist sofort wieder anlegbar und in der Regel nach zwei Bankarbeitstagen auszahlbar.",
 			href,
 		});
 		push({
-			id: `depot:${depot.accountId}`,
-			name: `${depot.provider} · Wertpapiere`,
-			tier: "days",
-			valueMinor: depot.investmentsMinor,
+			id: `depot-other:${depot.accountId}`,
+			name: `${depot.provider} Restwert`,
+			tier: "otherDepot",
+			valueMinor: remainder,
 			availableFrom: null,
-			note: "Börsengehandelt, in wenigen Tagen verkauft",
+			note: "Für diesen Anteil fehlen Einzelwerte. Die Handelbarkeit ist unbekannt.",
 			href,
 		});
 	}
@@ -226,7 +246,8 @@ export function liquidityStructure(input: LiquidityInput): LiquidityStructure {
 	);
 	const totals: Record<LiquidityTier, number> = {
 		now: 0,
-		days: 0,
+		exchange: 0,
+		otherDepot: 0,
 		locked: 0,
 		sellable: 0,
 	};
