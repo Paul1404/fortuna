@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { todayIso } from "@/domain/dates";
 import {
 	composeDeskTasks,
@@ -55,6 +55,7 @@ export async function fileReviewed(
 	userId: string,
 	review: Awaited<ReturnType<typeof categoryReview>>,
 	offline = false,
+	versions?: { id: string; version: string }[],
 ) {
 	const picks = review.certain.filter(
 		(row) => row.suggestion?.certain === true,
@@ -100,6 +101,16 @@ export async function fileReviewed(
 							transactions.id,
 							rows.map((row) => row.id),
 						),
+						versions
+							? or(
+									...versions.map((v) =>
+										and(
+											eq(transactions.id, v.id),
+											sql`xmin::text=${v.version}`,
+										),
+									),
+								)
+							: undefined,
 						eq(transactions.status, "booked"),
 						isNull(transactions.categoryId),
 						isNull(transactions.transferGroupId),

@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.72.0 - 2026-12-19
+
+- Bei offenen Umsätzen fragt Fortuna nach dem fehlenden Zweck. Die passende Kategorie lässt sich direkt für die Gruppe oder für einzelne Buchungen übernehmen.
+- Neue Zuordnungen, Regeln und Änderungen an wiederkehrenden Zahlungen können offene Buchungen erneut zur Prüfung vorlegen. Bei eindeutigen Firmennamen fragt Fortuna die Branche bei Wikidata ab. Dafür übermittelt Fortuna nur den Firmennamen.
+- Eindeutige Kreditkartenabrechnungen zählen ohne aktives Kartenkonto und ohne passende Gegenbuchung als Kreditkartenausgaben. Bei einer Kontoauflösung fragt Fortuna nach, ob eigenes Guthaben umgebucht wurde.
+
 ## 0.71.3 - 2026-12-19
 
 - Der Zahlungsfluss zeigt alle Ausgabenkategorien. Vormerkungen und Umbuchungen lösen keine Hinweise auf fehlende Wechselkurse mehr aus. Buchungen ohne passenden Kurs bleiben auch bei der Anzahl außen vor.

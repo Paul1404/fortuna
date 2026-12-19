@@ -9,6 +9,8 @@ type ReviewRow = {
 	merchantName: string | null;
 	description: string;
 	amountMinor: number;
+	question?: string;
+	currency?: string;
 };
 
 export type MerchantGroup<R extends ReviewRow> = {
@@ -32,7 +34,7 @@ export function groupByMerchant<R extends ReviewRow>(
 	const groups = new Map<string, MerchantGroup<R>>();
 	for (const row of rows) {
 		const name = row.merchantName ?? row.description;
-		const key = `${row.amountMinor < 0 ? "out" : "in"}|${name.toLowerCase()}`;
+		const key = `${row.amountMinor < 0 ? "out" : "in"}|${name.toLowerCase()}|${row.currency ?? ""}|${row.question ?? ""}|${!row.merchantName && row.question ? row.id : ""}`;
 		const group = groups.get(key) ?? {
 			key,
 			label: name,

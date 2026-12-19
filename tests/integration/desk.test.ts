@@ -1,4 +1,7 @@
-import { fileAutomatically } from "@/server/services/automatic-categorisation";
+import {
+	fileAutomatically,
+	retryWithEvidence,
+} from "@/server/services/automatic-categorisation";
 import { automaticAccess, automaticTurn } from "@/server/services/copilot";
 import { withCopilotOperationLock } from "@/server/services/copilot-operation-lock";
 
@@ -8,7 +11,7 @@ vi.mock("@/server/services/copilot", () => ({
 }));
 
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays, todayIso } from "@/domain/dates";
 import { db, pool } from "@/server/db";
@@ -512,6 +515,142 @@ d("Automatic filing evidence", () => {
 		expect(JSON.parse(prompt).bookings[0].history).toEqual([
 			{ category: 0, count: 1, sameAmount: 1, samePurpose: 1 },
 		]);
+	});
+});
+d("Scoped evidence retry", () => {
+	const id = randomUUID();
+	afterAll(async () => {
+		await db.delete(user).where(eq(user.id, id));
+	});
+	it("reviews twelve synthetic cases once and wakes only matching rows on a new owner decision", async () => {
+		await db
+			.insert(user)
+			.values({ id, name: "Demo", email: id + "@example.invalid" });
+		const account = await createAccount(id, {
+			name: "Test",
+			type: "current",
+			currency: "EUR",
+		});
+		const transfer = await createCategory(id, {
+			name: "Kreditkartenabrechnung",
+			kind: "transfer",
+		});
+		const descriptions = [
+			"Mastercard Abrechnung",
+			"Abrechnung Mastercard",
+			"Karte",
+			"Karte",
+			"Auflösung Konto",
+			"Kontoauflösung",
+			"MAX-MUSTER MUSTER GMBH/ORT/DE",
+			"EXAMPLE OHG/ORT/DE",
+			"BK MUSTERSTADT BETRIEB/ORT/DE",
+			"Shop",
+			"Erika Beispiel",
+			"Erika Beispiel",
+		];
+		const { inserted } = await insertTransactions(
+			id,
+			account.id,
+			descriptions.map((description, i) => ({
+				description,
+				counterpartyName:
+					i < 2
+						? "Testbank"
+						: i < 4 || (i >= 6 && i < 10)
+							? "ABRECHNUNG KARTE"
+							: i >= 10
+								? "Erika Beispiel"
+								: "Bank",
+				bookingDate: todayIso(),
+				amountMinor: i === 4 || i === 5 ? 100 + i : -100 - i,
+				currency: "EUR",
+			})),
+			{ importSource: "test" },
+		);
+		const leased = await db
+			.update(transactions)
+			.set({ aiReviewed: true, aiAttempts: 3, aiReason: "abstained" })
+			.where(eq(transactions.userId, id))
+			.returning({ id: transactions.id, version: sql<string>`xmin::text` });
+		const entries = leased.map((e) => ({
+			...e,
+			sector: (
+				[
+					undefined,
+					undefined,
+					undefined,
+					undefined,
+					undefined,
+					undefined,
+					"Bekleidung",
+					"Bekleidung",
+					"Gastronomie",
+					"Kaffee und Verpflegungsautomaten",
+				] as const
+			)[inserted.indexOf(e.id)],
+		}));
+		vi.mocked(automaticAccess).mockResolvedValue(true);
+		let prompt = "";
+		vi.mocked(automaticTurn).mockImplementationOnce(async (_, input) => {
+			prompt = input.prompt;
+			return JSON.stringify(
+				JSON.parse(prompt).bookings.map(
+					(b: { row: number; sector?: string }) => ({
+						row: b.row,
+						newCategory: b.sector ?? "Gastronomie",
+					}),
+				),
+			);
+		});
+		const result = await retryWithEvidence(id, entries);
+		expect(result.sort()).toEqual(
+			[...inserted.slice(0, 2), ...inserted.slice(6, 10)].sort(),
+		);
+		expect(prompt).not.toContain("Erika");
+		const bookings = JSON.parse(prompt).bookings;
+		expect(
+			bookings.find((b: { amountMinor: number }) => b.amountMinor === -110)
+				.party,
+		).toEqual(
+			bookings.find((b: { amountMinor: number }) => b.amountMinor === -111)
+				.party,
+		);
+		expect(await retryWithEvidence(id, entries)).toEqual([]);
+		const records = await db.query.transactions.findMany({
+			where: eq(transactions.userId, id),
+		});
+		expect(
+			records.filter(
+				(r) => r.aiReason === "card_expense" && r.categoryId !== transfer.id,
+			),
+		).toHaveLength(2);
+		expect(
+			records.filter(
+				(r) => r.aiReason === "possible_transfer" && !r.categoryId,
+			),
+		).toHaveLength(2);
+		expect(records.filter((r) => r.aiReason === "sector_filed")).toHaveLength(
+			4,
+		);
+		const label = records.find(
+			(r) => r.aiReason === "sector_filed",
+		)?.categoryId;
+		await updateTransaction(id, { id: inserted[10], categoryId: label });
+		expect(
+			(
+				await db.query.transactions.findFirst({
+					where: eq(transactions.id, inserted[11]),
+				})
+			)?.aiAttempts,
+		).toBe(0);
+		expect(
+			(
+				await db.query.transactions.findFirst({
+					where: eq(transactions.id, inserted[4]),
+				})
+			)?.aiAttempts,
+		).toBe(4);
 	});
 });
 afterAll(async () => {
