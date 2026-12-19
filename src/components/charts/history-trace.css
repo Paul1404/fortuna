@@ -1,0 +1,66 @@
+.history-trace-tip {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Let the server width give way to the measured axes before drawing. */
+	.history-trace {
+		animation: history-fill 240ms ease-out 210ms backwards;
+	}
+
+	@supports (offset-path: path("M0,0 L1,1")) {
+		.history-trace-line,
+		.history-trace-tip {
+			animation: history-draw 1050ms cubic-bezier(0.32, 0, 0.18, 1) 450ms
+				backwards;
+		}
+
+		.history-trace-line {
+			stroke-dasharray: 1;
+		}
+
+		.history-trace-tip {
+			offset-anchor: 0 0;
+			offset-rotate: 0deg;
+			animation-name: history-follow;
+		}
+
+		.history-trace-area {
+			animation: history-fill 420ms ease-out 1180ms backwards;
+		}
+	}
+}
+
+@keyframes history-draw {
+	from {
+		stroke-dashoffset: 1;
+		opacity: 0;
+	}
+	4% {
+		opacity: 1;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes history-follow {
+	from {
+		offset-distance: 0%;
+		opacity: 0;
+	}
+	4%,
+	86% {
+		opacity: 1;
+	}
+	to {
+		offset-distance: 100%;
+		opacity: 0;
+	}
+}
+
+@keyframes history-fill {
+	from {
+		opacity: 0;
+	}
+}

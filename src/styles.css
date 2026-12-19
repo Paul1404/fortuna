@@ -369,16 +369,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   60% { transform: rotate(360deg); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
   100% { transform: rotate(var(--marker-to, 0deg)); }
 }
-/* A tick flares as the dot passes it, then drops back to its rest level. */
-@keyframes fortuna-tick-pass {
-  0%, 100% { opacity: var(--tick-rest, 0.28); }
-  15% { opacity: 1; }
-}
-/* On the settle pass the ticks inside the ratio stay lit. */
-@keyframes fortuna-tick-lit {
-  from { opacity: var(--tick-rest, 0.28); }
-  to { opacity: 0.95; }
-}
 /* The lock-in: a ring of light leaves the gauge as the dot settles. */
 @keyframes fortuna-ping {
   from { transform: scale(1); opacity: 0.75; }

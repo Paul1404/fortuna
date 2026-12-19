@@ -1,3 +1,4 @@
+import "./history-trace.css";
 import { useId, useState } from "react";
 import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ type Props = {
 	xLabel?: (x: string, index: number, all: string[]) => string | null;
 	className?: string;
 	zeroLine?: boolean;
+	traceHistory?: boolean;
 	ariaLabel: string;
 };
 
@@ -41,12 +43,14 @@ export function LineChart({
 	xLabel,
 	className,
 	zeroLine = true,
+	traceHistory = false,
 	ariaLabel,
 }: Props) {
 	const [ref, width] = useMeasure<HTMLDivElement>();
 	const f = useFormat();
 	const gradientId = useId();
 	const [hover, setHover] = useState<string | null>(null);
+	const [interacted, setInteracted] = useState(false);
 	const xs = Array.from(
 		new Set(
 			series
@@ -101,7 +105,17 @@ export function LineChart({
 		visibleAxisLabelIndices(xs.length, plotW / Math.max(1, xs.length - 1)),
 	);
 
+	const trace =
+		traceHistory &&
+		!interacted &&
+		series.length === 1 &&
+		!series[0].dashed &&
+		series[0].points.length > 1
+			? series[0]
+			: null;
+
 	function onMove(e: React.PointerEvent<SVGSVGElement>) {
+		if (trace) setInteracted(true);
 		const rect = e.currentTarget.getBoundingClientRect();
 		const x = e.clientX - rect.left - left;
 		const idx = Math.round((x / plotW) * (xs.length - 1));
@@ -122,7 +136,7 @@ export function LineChart({
 				onPointerLeave={(event) => {
 					if (event.pointerType !== "touch") setHover(null);
 				}}
-				className="block"
+				className={cn("block", trace && "history-trace")}
 			>
 				<defs>
 					{series.map((s) => (
@@ -188,6 +202,7 @@ export function LineChart({
 					s.area && s.points.length > 1 ? (
 						<path
 							key={`${s.key}-area`}
+							className={trace ? "history-trace-area" : undefined}
 							d={`${line(s.points)} L${px(s.points[s.points.length - 1].x).toFixed(1)},${areaBaselineY.toFixed(1)} L${px(s.points[0].x).toFixed(1)},${areaBaselineY.toFixed(1)} Z`}
 							fill={`url(#${gradientId}-${s.key})`}
 						/>
@@ -206,6 +221,8 @@ export function LineChart({
 						<path
 							key={s.key}
 							d={line(s.points)}
+							className={trace ? "history-trace-line" : undefined}
+							pathLength={trace ? 1 : undefined}
 							fill="none"
 							stroke={s.color ?? "var(--fortuna-chart-1)"}
 							strokeWidth={s.width ?? 1.75}
@@ -215,6 +232,17 @@ export function LineChart({
 						/>
 					),
 				)}
+				{trace ? (
+					<g
+						pointerEvents="none"
+						className="history-trace-tip"
+						style={{ offsetPath: `path("${line(trace.points)}")` }}
+						fill={trace.color ?? "var(--fortuna-chart-1)"}
+					>
+						<circle r={9} fillOpacity={0.14} />
+						<circle r={4} stroke="var(--fortuna-surface)" strokeWidth={1.5} />
+					</g>
+				) : null}
 				{xs.map((x, i) =>
 					visibleLabels.has(i) ? (
 						<text

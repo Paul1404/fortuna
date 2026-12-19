@@ -1,0 +1,43 @@
+@keyframes equity-pass {
+	from {
+		opacity: 1;
+		stroke-width: 3;
+	}
+	40% {
+		stroke: var(--fortuna-glow);
+		opacity: 0.95;
+	}
+	to {
+		opacity: var(--tick-rest);
+	}
+}
+
+@keyframes equity-settle {
+	from {
+		opacity: var(--tick-final);
+		stroke-width: var(--tick-width);
+	}
+	to {
+		opacity: var(--tick-final);
+		stroke-width: 1.6;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.equity-figure > div > p {
+		animation: equity-focus 540ms cubic-bezier(0.22, 1, 0.36, 1) 150ms backwards;
+	}
+	.equity-figure > div > .amount {
+		animation-delay: 260ms;
+	}
+	.equity-figure > div > [data-framing] {
+		animation-delay: 410ms;
+	}
+}
+
+@keyframes equity-focus {
+	from {
+		opacity: 0.82;
+		transform: translateY(6px) scale(0.94);
+	}
+}

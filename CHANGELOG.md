@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.73.0 - 2026-12-19
+
+- Beim Öffnen des Dashboards führt ein Lichtbogen zur Eigenkapitalquote. Darunter zeichnet sich der Vermögensverlauf ab. Die Beträge stehen sofort fest, und alle Aktionen sind direkt verfügbar.
+- Wer im System reduzierte Bewegung eingestellt hat, sieht das Dashboard sofort in der fertigen Ansicht.
+
 ## 0.72.1 - 2026-12-19
 
 - Fortuna erkennt eigenes Guthaben aus einer Kontoauflösung anhand von Name und IBAN. Für Geldanlagen und Kartenabrechnungen berücksichtigt Fortuna wiederholte manuelle Zuordnungen. Die Zuordnung lässt sich rückgängig machen.

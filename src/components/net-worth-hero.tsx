@@ -146,49 +146,66 @@ export function NetWorthHero({
 					    claimed an equity ratio of 100 %. */}
 					{/* Smaller on a phone so the figures below still fit the first
 					    screen; the figure inside shrinks with it. */}
-					<HeroRing
-						progress={equityRatio ?? 0}
-						size="clamp(11rem, 45vw, 14rem)"
-					>
-						<div className="min-w-0">
-							<HeroLabel>Nettovermögen</HeroLabel>
-							<p className="amount mt-2 max-w-full text-[clamp(1.125rem,5vw,1.625rem)] font-semibold leading-none tracking-[-0.02em] text-hero-text">
-								<TickingMoney
-									amountMinor={displayWorth}
-									readingKey={incomingPulse?.checkedAt}
+					<div className="relative size-[clamp(11rem,45vw,14rem)]">
+						<svg
+							aria-hidden="true"
+							viewBox="0 0 200 200"
+							className="dashboard-comet pointer-events-none absolute inset-0 size-full overflow-visible"
+							fill="none"
+							strokeLinecap="round"
+						>
+							<title>Lichtbogen</title>
+							{[16, 4, 1.5].map((width) => (
+								<path
+									key={width}
+									pathLength="1"
+									d="M-330 165 C-42 165 -60 12 100 12"
+									strokeWidth={width}
 								/>
-							</p>
-							<p
-								className="mt-2 font-mono text-[11px] uppercase tracking-[0.1em] text-hero-muted"
-								data-framing={framing.kind}
-							>
-								{framing.kind === "year" ? (
-									<>
-										<span className="amount whitespace-nowrap">
-											{f.money(framing.changeMinor, data.baseCurrency, {
-												signed: true,
-											})}
-										</span>{" "}
-										<span className="whitespace-nowrap">
-											seit {f.date(framing.sinceDate, "month")}
-										</span>
-									</>
-								) : framing.kind === "costBasis" ? (
-									<>
-										<span className="whitespace-nowrap">Depot</span>{" "}
-										<span className="amount whitespace-nowrap">
-											{f.money(framing.gainMinor, data.baseCurrency, {
-												signed: true,
-											})}
-										</span>{" "}
-										<span className="whitespace-nowrap">seit Kauf</span>
-									</>
-								) : (
-									f.date(data.today, "short")
-								)}
-							</p>
-						</div>
-					</HeroRing>
+							))}
+						</svg>
+						<HeroRing progress={equityRatio ?? 0} size="100%">
+							<div className="min-w-0">
+								<HeroLabel>Nettovermögen</HeroLabel>
+								<p className="amount mt-2 max-w-full text-[clamp(1.125rem,5vw,1.625rem)] font-semibold leading-none tracking-[-0.02em] text-hero-text">
+									<TickingMoney
+										countUp={false}
+										amountMinor={displayWorth}
+										readingKey={incomingPulse?.checkedAt}
+									/>
+								</p>
+								<p
+									className="mt-2 font-mono text-[11px] uppercase tracking-[0.1em] text-hero-muted"
+									data-framing={framing.kind}
+								>
+									{framing.kind === "year" ? (
+										<>
+											<span className="amount whitespace-nowrap">
+												{f.money(framing.changeMinor, data.baseCurrency, {
+													signed: true,
+												})}
+											</span>{" "}
+											<span className="whitespace-nowrap">
+												seit {f.date(framing.sinceDate, "month")}
+											</span>
+										</>
+									) : framing.kind === "costBasis" ? (
+										<>
+											<span className="whitespace-nowrap">Depot</span>{" "}
+											<span className="amount whitespace-nowrap">
+												{f.money(framing.gainMinor, data.baseCurrency, {
+													signed: true,
+												})}
+											</span>{" "}
+											<span className="whitespace-nowrap">seit Kauf</span>
+										</>
+									) : (
+										f.date(data.today, "short")
+									)}
+								</p>
+							</div>
+						</HeroRing>
+					</div>
 					<p className="max-w-[16rem] text-center text-[11px] text-hero-muted">
 						{equityRatio === null
 							? "Eigenkapitalquote nicht berechenbar"
@@ -201,22 +218,42 @@ export function NetWorthHero({
 					<div className="hero-stagger grid grid-cols-2 [&>*]:min-w-0 [&>*]:border-hero-border [&>*]:py-3 [&>*:nth-child(odd)]:border-r [&>*:nth-child(odd)]:pr-3 [&>*:nth-child(even)]:pl-3 [&>*:nth-child(-n+2)]:border-b max-sm:[&>div>p:first-child]:tracking-normal max-sm:[&>div>p:nth-child(2)]:text-base">
 						<HeroStat
 							label="Gesamtvermögen"
-							value={<Money amountMinor={nw.totalAssetsMinor} animate />}
+							value={
+								<Money
+									amountMinor={nw.totalAssetsMinor}
+									animate
+									countUp={false}
+								/>
+							}
 							detail={monthlyChange(month?.assetsMinor)}
 						/>
 						<HeroStat
 							label="Schulden"
-							value={<Money amountMinor={nw.totalLiabilitiesMinor} animate />}
+							value={
+								<Money
+									amountMinor={nw.totalLiabilitiesMinor}
+									animate
+									countUp={false}
+								/>
+							}
 							detail={monthlyChange(month?.liabilitiesMinor)}
 						/>
 						<HeroStat
 							label="Angelegt"
-							value={<Money amountMinor={nw.investmentsMinor} animate />}
+							value={
+								<Money
+									amountMinor={nw.investmentsMinor}
+									animate
+									countUp={false}
+								/>
+							}
 							detail="Wertpapiere und Anlagen"
 						/>
 						<HeroStat
 							label="Liquide Mittel"
-							value={<Money amountMinor={nw.cashMinor} animate />}
+							value={
+								<Money amountMinor={nw.cashMinor} animate countUp={false} />
+							}
 							detail={`${
 								nw.totalAssetsMinor > 0
 									? f
@@ -227,7 +264,7 @@ export function NetWorthHero({
 						/>
 					</div>
 					{data.cagr.netWorth !== null || data.cagr.investable !== null ? (
-						<div className="border-t border-hero-border/70 pt-3 max-sm:text-center sm:pt-4">
+						<div className="dashboard-growth border-t border-hero-border/70 pt-3 max-sm:text-center sm:pt-4">
 							<HeroLabel>
 								Wachstum p. a.{" "}
 								{data.cagr.sinceDate
