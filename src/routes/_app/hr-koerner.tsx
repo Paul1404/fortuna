@@ -291,7 +291,7 @@ function KoernerPage() {
 							{review.isPending ? "Prüfe ..." : "Jetzt prüfen"}
 						</Button>
 						<Button asChild>
-							<Link to="/">Zum Schreibtisch</Link>
+							<Link to="/">Zum Dashboard</Link>
 						</Button>
 					</>
 				}

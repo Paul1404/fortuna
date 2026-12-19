@@ -61,7 +61,7 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 
 ## Domain rules that save time
 
-- `/` is Hr. Körner's desk and the only home. The desk renders `desk.today`
+- `/` is the Dashboard and the only home. The desk renders `desk.today`
   (`src/domain/desk.ts`) and computes no task itself. "Braucht Ihre Entscheidung"
   contains uncategorised bookings, actionable liquidity problems and missing FX
   rates that exclude amounts from totals. Optional observations, old valuations
@@ -349,9 +349,9 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   kept as a row so it is refused rather than falling through to the
   environment token. A read token never sees a write tool listed.
 - Sidebar visibility lives in `user_settings.hidden_nav_items`, keyed by stable
-  navigation hrefs and validated against the current menu. Overview, Settings
+  navigation hrefs and validated against the current menu. Dashboard, Settings
   and the menu editor must remain visible so hidden areas can be restored.
-  The menu (27.09.2026): Hr. Körner, Vermögen, Konten & Depots, Sachwerte,
+  The menu: Dashboard, Vermögen, Konten & Depots, Sachwerte,
   Forderungen & Schulden, Umsätze, Zahlungsfluss, Fixkosten, Anlegen,
   Einstellungen. Merged pages keep redirect routes, listed in
   `scripts/smoke-routes.ts`; pages that left the menu go in
@@ -703,7 +703,7 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
 - The iOS keyboard never shrinks `100dvh`. Use `--app-vvh`,
   `--keyboard-inset` and `data-keyboard` from `useViewportVars`, and clear the
   phone bars with `--phone-header-h` and `--phone-tabbar-h`. The phone tab
-  bar (Hr. Körner, Umsätze, Konten, Vermögen, Mehr) is part of the shell and
+  bar (Dashboard, Umsätze, Konten, Vermögen, Mehr) is part of the shell and
   holds still with `view-transition-name: nav-tabs`.
 - `TableCell` labels and right-alignment on phones apply only inside
   `stacked` tables.

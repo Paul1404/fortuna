@@ -36,7 +36,7 @@ export const Route = createFileRoute("/_app/")({
 			context.queryClient.prefetchQuery(orpc.desk.recap.queryOptions()),
 		]);
 	},
-	head: () => ({ meta: [{ title: "Hr. Körner · Fortuna" }] }),
+	head: () => ({ meta: [{ title: "Dashboard · Fortuna" }] }),
 	component: Desk,
 });
 
@@ -55,7 +55,7 @@ function Desk() {
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<h1 className="sr-only">Hr. Körner</h1>
+			<h1 className="sr-only">Dashboard</h1>
 			{hasAnything ? (
 				<NetWorthHero data={dashboard} onAsk={() => setChatOpen(true)} />
 			) : (
