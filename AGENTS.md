@@ -619,9 +619,11 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   replace dynamic tools. Stream text from `item/agentMessage/delta`, interrupt a
   stopped request with `turn/interrupt`, and keep at most one active turn per
   user.
-  Raise `COPILOT_TOOLSET_VERSION` whenever a tool is removed or renamed: a
-  resumed thread cannot swap its tools, so old threads would keep offering
-  the removed ones.
+  Raise `COPILOT_TOOLSET_VERSION` when tools or their input schemas change.
+  Resumed threads retain the original definitions. Keep `get_fortuna_state`
+  able to reload domain IDs when a follow-up lacks the original keywords.
+  Use `copilotHistory` for the request only. An empty stream or a long
+  answer must never invalidate the next request or shorten visible history.
 - Build a compact base snapshot and add only the domain context selected from
   the current question. Recompute it for each turn so changes on another
   replica are visible. Keep browser history as recovery context for a new server

@@ -680,7 +680,10 @@ export async function listInvestmentSourceTransactions(
 			eq(investmentSourceTransactions.accountId, investmentSourceAccounts.id),
 		)
 		.where(where)
-		.orderBy(desc(investmentSourceTransactions.occurredAt))
+		.orderBy(
+			desc(investmentSourceTransactions.occurredAt),
+			desc(investmentSourceTransactions.id),
+		)
 		.limit(Math.min(filter.limit ?? 100, 200))
 		.offset(Math.min(filter.offset ?? 0, 100_000));
 }

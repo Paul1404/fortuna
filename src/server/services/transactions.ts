@@ -135,7 +135,7 @@ export async function listTransactions(
 				eq(recurringPayments.id, transactions.recurringPaymentId),
 			)
 			.where(where)
-			.orderBy(...order)
+			.orderBy(...order, desc(transactions.id))
 			.limit(filter.limit ?? 100)
 			.offset(filter.offset ?? 0),
 		db

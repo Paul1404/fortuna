@@ -6,6 +6,7 @@ import {
 	SELL_REASON_MAX,
 	sellReasonProblem,
 } from "@/domain/investment-rules";
+import { HISTORY_CHARACTERS, HISTORY_MESSAGES } from "./copilot-history";
 
 // Validation schemas shared by oRPC procedures (server) and forms (client).
 
@@ -246,10 +247,14 @@ export const CopilotAskInput = v.object({
 		v.array(
 			v.object({
 				role: v.picklist(["user", "assistant"]),
-				content: v.pipe(v.string(), v.minLength(1), v.maxLength(4_000)),
+				content: v.pipe(
+					v.string(),
+					v.minLength(1),
+					v.maxLength(HISTORY_CHARACTERS),
+				),
 			}),
 		),
-		v.maxLength(10),
+		v.maxLength(HISTORY_MESSAGES),
 	),
 	attachmentIds: v.optional(v.pipe(v.array(id), v.maxLength(8)), []),
 });
