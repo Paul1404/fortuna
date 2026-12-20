@@ -484,6 +484,13 @@
       "when": 1797680000000,
       "tag": "0068_worth_days",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797768000000,
+      "tag": "0069_purpose_evidence",
+      "breakpoints": true
     }
   ]
 }

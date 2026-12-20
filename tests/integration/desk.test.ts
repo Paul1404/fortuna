@@ -775,3 +775,83 @@ d("Local transfer evidence", () => {
 afterAll(async () => {
 	await pool.end();
 });
+
+d("Purpose evidence", () => {
+	const id = randomUUID();
+	afterAll(async () => {
+		await db.delete(user).where(eq(user.id, id));
+	});
+	it("files an unused label locally, wakes older rows on corrections, and leaves conflicts and undo alone", async () => {
+		await db
+			.insert(user)
+			.values({ id, name: "Demo", email: id + "@example.invalid" });
+		const account = await createAccount(id, {
+			name: "Demo",
+			currency: "EUR",
+			type: "current",
+		});
+		const tax = await createCategory(id, {
+			name: "Einkommensteuer Erstattung",
+			kind: "income",
+		});
+		const first = await createCategory(id, {
+			name: "Zuschuss",
+			kind: "income",
+		});
+		const second = await createCategory(id, {
+			name: "Vereinskasse",
+			kind: "income",
+		});
+		const description = "Steuernummer 123 456 78901 Einkommensteuer Erstattung";
+		const add = async (text: string, party: string, days: number) =>
+			(
+				await insertTransactions(
+					id,
+					account.id,
+					[
+						{
+							description: text,
+							bankDetails: { purpose: text },
+							counterpartyName: party,
+							bookingDate: addDays(todayIso(), -days),
+							amountMinor: 900 + days,
+							currency: "EUR",
+						},
+					],
+					{ importSource: "test" },
+				)
+			).inserted[0];
+		const direct = await add(description, "Beispielamt", 5);
+		const turn = vi.mocked(automaticTurn).mockClear();
+		vi.mocked(automaticAccess).mockResolvedValue(true);
+		expect((await categoryReview(id)).certain[0]).toMatchObject({
+			id: direct,
+			suggestion: { categoryId: tax.id, source: "purpose" },
+		});
+		expect(await fileAutomatically(id, true)).toEqual([direct]);
+		expect(await unfile(id, [direct])).toEqual({ cleared: 1 });
+		const older = await add("Sommerfest Kostenanteil", "Demo Verein", 10);
+		const later = await add("Sommerfestkostenanteil", "DEMO-VEREIN", 1);
+		const get = () =>
+			db.query.transactions.findFirst({ where: eq(transactions.id, older) });
+		await db
+			.update(transactions)
+			.set({ aiReviewed: true, aiReason: "no_evidence", aiAttempts: 3 })
+			.where(eq(transactions.id, older));
+		await updateTransaction(id, { id: later, categoryId: first.id });
+		expect(await get()).toMatchObject({ aiReviewed: false, aiAttempts: 0 });
+		await updateTransaction(id, { id: later, categoryId: second.id });
+		expect((await fileCertain(id)).transactionIds).toEqual([older]);
+		expect((await get())?.categoryId).toBe(second.id);
+		const alt = await add("Sommerfest Kostenanteil", "Demo Verein", 2);
+		await updateTransaction(id, { id: alt, categoryId: first.id });
+		const conflict = await add("Sommerfest Kostenanteil", "Demo Verein", 3);
+		expect(await fileAutomatically(id)).toEqual([]);
+		expect(
+			await db.query.transactions.findFirst({
+				where: eq(transactions.id, conflict),
+			}),
+		).toMatchObject({ aiReason: "purpose_conflict", categoryId: null });
+		expect(turn).not.toHaveBeenCalled();
+	});
+});
