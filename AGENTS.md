@@ -183,7 +183,10 @@ Biome, Vitest. Deployed on Vertex via the Dockerfile and Fleet.
   or issuer cadence. Never infer transfers from merchant history alone.
   A closure needs the owner name and another active own IBAN. Assigning a
   category never creates a counterpart or transfer group. Owner edits wake related rows
-  through migration 0067. AI-created categories must not wake the queue. Keep identifier
+  through migrations 0067 and 0069. Match specific category phrases locally
+  before prompt redaction. One manual example needs both a matching purpose
+  and party, regardless of booking order. Conflicts stay with the owner.
+  Never relax private-name filtering to recover title-cased purposes. AI-created categories must not wake the queue. Keep identifier
   labels word-bounded so TAN does not erase Tankstelle. Accept a unique
   direction-compatible index or a validated German newCategory. Check vendor
   names against the current row only. A supported broad category is enough.

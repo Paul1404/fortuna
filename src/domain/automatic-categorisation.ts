@@ -32,6 +32,10 @@ function clean(value?: string | null) {
 	return value
 		.slice(0, 512)
 		.normalize("NFKC")
+		.replace(
+			/\b(?:steuernummer|steuer[ -]?id|steuernr\.?)\s*[:#-]?\s*(?:\d[ ./-]*)+/gi,
+			" ",
+		)
 		.replace(/\S+@\S+|(?:https?:\/\/|www\.)\S+/gi, " ")
 		.replace(
 			/\b(?:bearer|password|passwort|secret|api[_ -]?key|token|pin|tan|iban|bic|eref|mref|kref|cred|referenz|mandat|ref|kunden|bestell|rechnung|auftrag|vertrag|karten)(?:s?(?:nummer|nr\.?|id))?\b\s*[:=#-]?\s*\S+/gi,

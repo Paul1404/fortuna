@@ -14,6 +14,7 @@ import {
 	filingQuestion,
 	genericCard,
 } from "@/domain/filing-evidence";
+import { purposeMatcher } from "@/domain/purpose-evidence";
 import { normalizeIban } from "@/domain/transfers";
 import { decryptSecret, encryptSecret } from "@/server/crypto";
 import { db } from "@/server/db";
@@ -55,6 +56,7 @@ export type ReviewRow = {
 	/** Why there is no proposal, when there is something honest to say. */
 	note: string | null;
 	question?: string;
+	purposeConflict?: boolean;
 };
 
 export type CategoryReview = {
@@ -76,6 +78,7 @@ export async function decisionReview(userId: string) {
 export async function categoryReview(
 	userId: string,
 	options: {
+		versions?: Map<string, string>;
 		limit?: number;
 		ids?: string[];
 		mode?: "decisions" | "booked" | "automatic";
@@ -99,6 +102,9 @@ export async function categoryReview(
 		await Promise.all([
 			db.query.transactions.findMany({
 				where: scope,
+				extras: {
+					version: sql<string>`"transactions".xmin::text`.as("row_version"),
+				},
 				with: { account: { columns: { name: true } } },
 				orderBy: (row, { desc }) => [desc(row.bookingDate)],
 				limit: options.limit ?? REVIEW_LIMIT,
@@ -109,6 +115,7 @@ export async function categoryReview(
 					currency: transactions.currency,
 					merchantName: transactions.merchantName,
 					description: transactions.description,
+					bankDetails: transactions.bankDetails,
 					counterpartyName: transactions.counterpartyName,
 					amountMinor: transactions.amountMinor,
 					categoryId: transactions.categoryId,
@@ -123,7 +130,6 @@ export async function categoryReview(
 							"manual",
 							"rule",
 							"recurring",
-							"auto",
 						]),
 						eq(transactions.status, "booked"),
 						isNull(transactions.transferGroupId),
@@ -165,6 +171,21 @@ export async function categoryReview(
 	const kinds = new Map(categoryRows.map((c) => [c.id, c.kind]));
 	const categoryNames = new Map(categoryRows.map((row) => [row.id, row.name]));
 
+	const transferParties = new Set(
+		priorRows.flatMap((p) =>
+			p.categorySource === "manual" &&
+			p.counterpartyIban &&
+			p.categoryId &&
+			kinds.get(p.categoryId) === "transfer"
+				? [`${Math.sign(p.amountMinor)}:${normalizeIban(p.counterpartyIban)}`]
+				: [],
+		),
+	);
+	const matchPurpose = purposeMatcher(categoryRows, priorRows);
+	const possible = await possibleTransfers(
+		userId,
+		pending.map((r) => r.id),
+	);
 	const priorsByKey = new Map<string, CategorisedPrior[]>();
 	for (const row of priorRows) {
 		if (
@@ -226,6 +247,7 @@ export async function categoryReview(
 		remaining: Math.max(0, count - pending.length),
 	};
 	for (const row of pending) {
+		options.versions?.set(row.id, row.version);
 		const proposal = byTransaction.get(row.id);
 		const kind = evidenceType(row);
 		const categoryKind = proposal && kinds.get(proposal.categoryId);
@@ -239,8 +261,47 @@ export async function categoryReview(
 			(kind === "card" && proposal?.source !== "rule")
 				? undefined
 				: proposal;
+		const transferRisk =
+			possible.has(row.id) ||
+			(!!row.counterpartyIban &&
+				transferParties.has(
+					`${Math.sign(row.amountMinor)}:${normalizeIban(row.counterpartyIban)}`,
+				)) ||
+			row.aiReason === "possible_transfer" ||
+			row.aiReason === "transfer_review";
+		if (
+			row.categorySource === "manual" ||
+			(transferRisk && suggestion?.source === "history")
+		)
+			suggestion = undefined;
+		const purpose =
+			!transferRisk &&
+			row.status === "booked" &&
+			row.type !== "transfer" &&
+			(!proposal || proposal.source === "history")
+				? matchPurpose(row)
+				: undefined;
+		const conflict =
+			purpose === "conflict" ||
+			(!!purpose &&
+				!!suggestion?.certain &&
+				suggestion.categoryId !== purpose.id);
+		if (conflict) suggestion = undefined;
+		else if (purpose) {
+			suggestion = {
+				transactionId: row.id,
+				categoryId: purpose.id,
+				source: "purpose",
+				certain: true,
+				evidence: purpose.learned
+					? "Sie haben denselben Verwendungszweck bei dieser Gegenpartei bereits zugeordnet."
+					: "Der Verwendungszweck nennt die Kategorie.",
+			};
+		}
 		if (
 			!suggestion &&
+			!conflict &&
+			row.categorySource !== "manual" &&
 			kind === "ordinary" &&
 			row.counterpartyIban &&
 			row.counterpartyName &&
@@ -275,6 +336,7 @@ export async function categoryReview(
 			}
 		}
 		const entry: ReviewRow = {
+			...(conflict ? { purposeConflict: true } : {}),
 			id: row.id,
 			bookingDate: row.bookingDate,
 			description: row.description,
@@ -282,13 +344,15 @@ export async function categoryReview(
 				kind === "card" ? (companyName(row) ?? null) : row.merchantName,
 			question: suggestion?.certain
 				? undefined
-				: row.aiReason === "transfer_review"
-					? row.amountMinor > 0
-						? "Haben Sie das Geld für jemanden entgegengenommen und weitergeleitet oder gehört es Ihnen?"
-						: "War das eine Umbuchung auf ein eigenes Konto, eine Kartenabrechnung oder eine Ausgabe?"
-					: row.aiReason === "possible_transfer" && kind !== "closure"
-						? "Gehört die Gegenbuchung auf dem anderen Konto zu einer eigenen Umbuchung?"
-						: filingQuestion(row),
+				: conflict
+					? "Welche Kategorie gilt für diesen Verwendungszweck? Die Hinweise widersprechen sich."
+					: row.aiReason === "transfer_review"
+						? row.amountMinor > 0
+							? "Haben Sie das Geld für jemanden entgegengenommen und weitergeleitet oder gehört es Ihnen?"
+							: "War das eine Umbuchung auf ein eigenes Konto, eine Kartenabrechnung oder eine Ausgabe?"
+						: row.aiReason === "possible_transfer" && kind !== "closure"
+							? "Gehört die Gegenbuchung auf dem anderen Konto zu einer eigenen Umbuchung?"
+							: filingQuestion(row),
 			counterpartyName: row.counterpartyName,
 			amountMinor: row.amountMinor,
 			currency: row.currency,
@@ -299,7 +363,7 @@ export async function categoryReview(
 						categoryName: categoryNames.get(suggestion.categoryId) ?? "",
 					}
 				: null,
-			note: notes.get(row.id) ?? null,
+			note: purpose ? null : (notes.get(row.id) ?? null),
 		};
 		if (!suggestion) review.unknown.push(entry);
 		else if (suggestion.certain) review.certain.push(entry);
@@ -700,4 +764,15 @@ export async function consultCategorisation(
 			),
 		),
 	};
+}
+
+export async function possibleTransfers(userId: string, ids: string[]) {
+	if (!ids.length) return new Set<string>();
+	const result = await db.execute<{ id: string }>(
+		sql`select a.id from transactions a where a.user_id=${userId} and a.id in (${sql.join(
+			ids.map((id) => sql`${id}`),
+			sql`,`,
+		)}) and exists(select 1 from transactions b where b.user_id=a.user_id and b.account_id<>a.account_id and b.currency=a.currency and b.amount_minor=-a.amount_minor and b.status='booked' and abs(b.booking_date-a.booking_date)<=3)`,
+	);
+	return new Set(result.rows.map((r) => r.id));
 }

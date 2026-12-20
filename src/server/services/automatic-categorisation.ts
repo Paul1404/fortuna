@@ -14,7 +14,7 @@ import { normalizeDescription, slugify } from "@/domain/normalize";
 import { db } from "@/server/db";
 import { categories, transactions as t } from "@/server/db/schema";
 import { createCategory, lockCategoryCreation } from "./categories";
-import { categoryReview } from "./categorisation";
+import { categoryReview, possibleTransfers } from "./categorisation";
 import { automaticAccess, automaticTurn } from "./copilot";
 import { CopilotOperationBusyError } from "./copilot-operation-lock";
 import { fileReviewed } from "./desk";
@@ -95,7 +95,7 @@ async function fileBatch(
 			: or(isNull(t.aiRetryAt), lt(t.aiRetryAt, new Date())),
 	);
 	const candidates = await db
-		.select({ id: t.id })
+		.select({ id: t.id, version })
 		.from(t)
 		.where(ready)
 		.orderBy(sql`coalesce(${t.aiRetryAt}, ${t.createdAt})`, t.id)
@@ -108,9 +108,31 @@ async function fileBatch(
 	if (!pending.length)
 		return { ids: local.done, more: ids.length === batchSize };
 	const review = await categoryReview(userId, { ids: pending });
-	const filed = await fileReviewed(userId, review, offline, retry);
+	const versions = new Map(candidates.map((c) => [c.id, c.version]));
+	const filed = await fileReviewed(userId, review, offline, versions);
 	const done = [...local.done, ...filed.transactionIds];
-	const remaining = [...review.uncertain, ...review.unknown].map((r) => r.id);
+	const open = [...review.uncertain, ...review.unknown];
+	const conflicts = open.filter((r) => r.purposeConflict);
+	if (conflicts.length)
+		await db
+			.update(t)
+			.set({
+				aiReviewed: true,
+				aiReason: "purpose_conflict",
+				aiReviewedAt: new Date(),
+				aiRetryAt: null,
+			})
+			.where(
+				and(
+					ready,
+					or(
+						...conflicts.map((r) =>
+							and(eq(t.id, r.id), sql`xmin::text=${versions.get(r.id)}`),
+						),
+					),
+				),
+			);
+	const remaining = open.filter((r) => !r.purposeConflict).map((r) => r.id);
 	if (!remaining.length || !(await automaticAccess(userId)))
 		return { ids: done, more: !remaining.length && ids.length === batchSize };
 	const choices = await db
@@ -329,13 +351,10 @@ async function fileBatch(
 			),
 		columns: { id: true },
 	});
-	const opposite = await db.execute<{ id: string }>(
-		sql`select a.id from transactions a where a.user_id=${userId} and a.id in (${sql.join(
-			leased.map((r) => sql`${r.id}`),
-			sql`,`,
-		)}) and exists(select 1 from transactions b where b.user_id=a.user_id and b.account_id<>a.account_id and b.currency=a.currency and b.amount_minor=-a.amount_minor and b.status='booked' and abs(b.booking_date-a.booking_date)<=3)`,
+	const possible = await possibleTransfers(
+		userId,
+		leased.map((r) => r.id),
 	);
-	const possible = new Set(opposite.rows.map((r) => r.id));
 	for (const [i, row] of rows.entries()) {
 		const kind = evidenceType(row);
 		if (kind === "closure" || possible.has(row.id)) {

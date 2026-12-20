@@ -40,6 +40,7 @@ const SOURCE_LABELS: Record<string, string> = {
 	merchant_default: "Hinterlegt",
 	recurring: "Wiederkehrend",
 	history: "Wie bisher",
+	purpose: "Verwendungszweck",
 };
 
 export function CategoryReviewDialog({

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { todayIso } from "@/domain/dates";
 import {
 	composeDeskTasks,
@@ -42,20 +42,22 @@ export async function fileCertain(
 	userId: string,
 	offline = false,
 ): Promise<DeskFiled> {
+	const versions = new Map<string, string>();
 	const review = await categoryReview(userId, {
+		versions,
 		limit: FILE_LIMIT,
 		mode: "automatic",
 	});
 	if (review.certain.length && (await bankSyncInProgress(userId)))
 		return { count: 0, transactionIds: [], summary: [] };
-	return fileReviewed(userId, review, offline);
+	return fileReviewed(userId, review, offline, versions);
 }
 
 export async function fileReviewed(
 	userId: string,
 	review: Awaited<ReturnType<typeof categoryReview>>,
-	offline = false,
-	versions?: { id: string; version: string }[],
+	offline: boolean,
+	versions: ReadonlyMap<string, string>,
 ) {
 	const picks = review.certain.filter(
 		(row) => row.suggestion?.certain === true,
@@ -97,20 +99,10 @@ export async function fileReviewed(
 				.where(
 					and(
 						eq(transactions.userId, userId),
-						inArray(
-							transactions.id,
-							rows.map((row) => row.id),
-						),
-						versions
-							? or(
-									...versions.map((v) =>
-										and(
-											eq(transactions.id, v.id),
-											sql`xmin::text=${v.version}`,
-										),
-									),
-								)
-							: undefined,
+						sql`(${transactions.id}, xmin::text) in (${sql.join(
+							rows.map((row) => sql`(${row.id},${versions.get(row.id)})`),
+							sql`,`,
+						)})`,
 						eq(transactions.status, "booked"),
 						isNull(transactions.categoryId),
 						isNull(transactions.transferGroupId),

@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.77.0 - 2026-12-20
+
+- Fortuna erkennt vorhandene Kategorien im Verwendungszweck auch bei abweichenden Leerzeichen. Eine manuelle Zuordnung kann jetzt auch ältere Buchungen mit derselben Gegenpartei und demselben Zweck erklären. Bei widersprüchlichen Hinweisen bleibt die Entscheidung offen.
+
 ## 0.76.1 - 2026-12-19
 
 - Unter Einstellungen > Datenquellen können Sie Kataster und Remise erneut verbinden, ohne die bisherige Verbindung zu trennen. Eine ausstehende Remise-Freigabe können Sie wiederholen oder abbrechen.

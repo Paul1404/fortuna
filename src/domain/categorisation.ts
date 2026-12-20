@@ -21,7 +21,8 @@ export type SuggestionSource =
 	/** The category of the recurring payment this booking belongs to. */
 	| "recurring"
 	/** Every earlier booking from this merchant carries the same category. */
-	| "history";
+	| "history"
+	| "purpose";
 
 export type CategorySuggestion = {
 	transactionId: string;
