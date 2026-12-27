@@ -3,6 +3,10 @@
 Alle nennenswerten Änderungen an Fortuna. Neueste zuerst. Die Version hier
 entspricht `package.json` und der Versionsanzeige in der App.
 
+## 0.77.1 - 2026-12-27
+
+- Die Serverlaufzeit und mehrere Bibliotheken wurden aktualisiert.
+
 ## 0.77.0 - 2026-12-20
 
 - Fortuna erkennt vorhandene Kategorien im Verwendungszweck auch bei abweichenden Leerzeichen. Eine manuelle Zuordnung kann jetzt auch ältere Buchungen mit derselben Gegenpartei und demselben Zweck erklären. Bei widersprüchlichen Hinweisen bleibt die Entscheidung offen.
